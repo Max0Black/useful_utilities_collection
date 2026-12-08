@@ -12,6 +12,11 @@ from PySide6.QtCore import QSettings
 from useful_utilities_collection.services import audio_backend
 
 
+# How long the guard timer may reuse a device enumeration before rescanning
+# (picks up plugged/unplugged microphones within this many seconds).
+DEVICE_RESCAN_SECONDS = 10.0
+
+
 @dataclass
 class MicrophoneDevice:
     device_id: str
@@ -50,6 +55,7 @@ class MicrophoneGuardService:
         val_to = self._settings.value("microphone_guard/last_correction_to", None)
         self._last_correction_to: Optional[int] = int(val_to) if val_to is not None else None
         self._cached_devices: list[MicrophoneDevice] = []
+        self._cached_default_id: Optional[str] = None
         
         # Legacy fields for backward compatibility and tests
         self._legacy_target_level: int = int(
@@ -77,15 +83,19 @@ class MicrophoneGuardService:
             self._settings.setValue("microphone_guard/guard_mode", mode)
             self._settings.sync()
 
-    def list_devices(self) -> list[MicrophoneDevice]:
+    def list_devices(self, max_age: float = 0.0) -> list[MicrophoneDevice]:
+        """Enumerate capture devices. max_age > 0 allows reusing a recent
+        enumeration (volume levels are always read fresh)."""
         devices = []
-        default_id = self._get_default_device_id()
+        if max_age > 0 and self._cached_default_id is not None:
+            default_id = self._cached_default_id
+        else:
+            default_id = self._get_default_device_id()
+            self._cached_default_id = default_id
 
         try:
-            pycaw_devices = audio_backend.get_all_capture_devices()
-            from PySide6.QtCore import QCoreApplication
+            pycaw_devices = audio_backend.get_all_capture_devices(max_age=max_age)
             for pycaw_dev in pycaw_devices:
-                QCoreApplication.processEvents()
                 device_id = pycaw_dev.id
                 display_name = pycaw_dev.FriendlyName or "Microphone"
                 is_default = (device_id == default_id) if default_id else False
@@ -109,7 +119,9 @@ class MicrophoneGuardService:
                         scalar = volume.GetMasterVolumeLevelScalar()
                         current_level = max(0, min(100, int(round(float(scalar) * 100))))
                 except Exception:
-                    pass
+                    # Device probably vanished: force a fresh scan next time.
+                    audio_backend.invalidate_device_cache()
+                    self._cached_default_id = None
                 
                 devices.append(MicrophoneDevice(
                     device_id=device_id,
@@ -302,8 +314,9 @@ class MicrophoneGuardService:
         )
 
     def refresh_and_enforce_selected(self) -> GuardRestoreResult:
-        # Performance: only call list_devices() once per tick
-        devices = self.refresh_devices()
+        # Called by the guard timer on the GUI thread: reuse the device
+        # enumeration and only read the volume levels.
+        devices = self.list_devices(max_age=DEVICE_RESCAN_SECONDS)
 
         if not self._guard_enabled:
             # Use cached data – avoid second API round-trip

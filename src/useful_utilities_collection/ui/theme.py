@@ -54,7 +54,7 @@ QMainWindow {{
 
 QWidget {{
     color: {TEXT_DEFAULT};
-    font-family: "Segoe UI", "Inter", -apple-system, sans-serif;
+    font-family: "Segoe UI";
     font-size: 10pt;
 }}
 
@@ -485,7 +485,7 @@ QLabel#TimerCountdown {{
     color: {DANGER};
     font-size: 24pt;
     font-weight: 800;
-    font-family: "Consolas", "Courier New", monospace;
+    font-family: "Consolas";
 }}
 
 QLabel#TimerWarningTitle, QLabel#TimerInfoText {{

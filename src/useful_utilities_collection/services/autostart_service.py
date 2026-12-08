@@ -1,6 +1,5 @@
 import sys
 import os
-import subprocess
 from pathlib import Path
 
 if sys.platform == "win32":
@@ -8,43 +7,73 @@ if sys.platform == "win32":
 
 
 class AutostartService:
-    """Service handling Windows autostart registration via registry and startup folder shortcut.
-    Mirrors the previous implementation in SettingsService but isolated for reuse.
+    """Windows autostart via the HKCU Run key.
+
+    Only one mechanism is used: registering both a Run value and a Startup
+    folder shortcut launched the app twice at logon, and the second launch
+    brought the window of the first one to the front. Shortcuts written by
+    older versions are removed when autostart is toggled.
     """
     APP_NAME = "UsefulUtilitiesCollection"
     RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    # Task Manager's "Startup apps" on/off switch lives here; an odd first byte means disabled.
+    STARTUP_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
     def enable(self) -> bool:
-        """Enable autostart. Returns True if either registry or shortcut succeeded."""
         if sys.platform != "win32":
             return False
-        reg_success = self._enable_registry()
-        shortcut_success = self._create_startup_shortcut(True)
-        return reg_success or shortcut_success
+        ok = self._enable_registry()
+        if ok:
+            self._clear_startup_approved_flag()
+        self._create_startup_shortcut(False)
+        return ok
 
     def disable(self) -> bool:
-        """Disable autostart. Returns True if either registry or shortcut succeeded."""
         if sys.platform != "win32":
             return False
         reg_success = self._disable_registry()
         shortcut_success = self._create_startup_shortcut(False)
-        return reg_success or shortcut_success
+        return reg_success and shortcut_success
 
     def is_enabled(self) -> bool:
-        """Check if autostart is enabled via registry or shortcut."""
+        """True if the app will start at logon: the Run value exists and is not
+        switched off in Task Manager, or a legacy shortcut is still present."""
         if sys.platform != "win32":
             return False
-        reg_exists = False
+        if os.path.exists(self._legacy_shortcut_path()):
+            return True
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.RUN_KEY, 0, winreg.KEY_READ) as key:
-                _value, _ = winreg.QueryValueEx(key, self.APP_NAME)
-                reg_exists = True
+                winreg.QueryValueEx(key, self.APP_NAME)
+        except Exception:
+            return False
+        return not self._is_disabled_in_task_manager()
+
+    @classmethod
+    def _legacy_shortcut_path(cls) -> str:
+        startup_dir = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")
+        return os.path.join(startup_dir, f"{cls.APP_NAME}.lnk")
+
+    def _is_disabled_in_task_manager(self) -> bool:
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, self.STARTUP_APPROVED_KEY, 0, winreg.KEY_READ
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, self.APP_NAME)
+        except Exception:
+            return False
+        return isinstance(value, (bytes, bytearray)) and len(value) > 0 and value[0] % 2 == 1
+
+    def _clear_startup_approved_flag(self) -> None:
+        """The user explicitly enabled autostart in the app: drop a stale
+        'disabled' flag from Task Manager (a missing value means enabled)."""
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, self.STARTUP_APPROVED_KEY, 0, winreg.KEY_SET_VALUE
+            ) as key:
+                winreg.DeleteValue(key, self.APP_NAME)
         except Exception:
             pass
-        startup_dir = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")
-        shortcut_path = os.path.join(startup_dir, f"{self.APP_NAME}.lnk")
-        shortcut_exists = os.path.exists(shortcut_path)
-        return reg_exists or shortcut_exists
 
     @classmethod
     def _get_target_executable_and_args(cls) -> tuple[str, str, str]:
@@ -95,72 +124,18 @@ class AutostartService:
             return False
 
     # ---------------------------------------------------------------------
-    # Shortcut creation / removal – via VBScript script or PowerShell
+    # Legacy Startup folder shortcut (written by older versions) – removal only
     # ---------------------------------------------------------------------
     @classmethod
     def _create_startup_shortcut(cls, enabled: bool) -> bool:
-        """Create or delete the startup folder shortcut.
-        Returns True on success (or when disabling and shortcut does not exist)."""
-        startup_dir = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup")
-        shortcut_path = os.path.join(startup_dir, f"{cls.APP_NAME}.lnk")
-        if not enabled:
-            if os.path.exists(shortcut_path):
-                try:
-                    os.remove(shortcut_path)
-                except Exception:
-                    pass
+        """Remove the shortcut older versions created. Creating is no longer
+        supported (enabled=True is a no-op) – the Run key is the only mechanism."""
+        if enabled:
             return True
-
-        # Determine target, arguments and working directory
-        target_path, arguments, working_dir = cls._get_target_executable_and_args()
-
-        # Fast direct WScript.Shell invocation using a temporary .vbs script
-        import tempfile
-        vbs_content = (
-            f'Set sh = CreateObject("WScript.Shell")\r\n'
-            f'Set sc = sh.CreateShortcut("{shortcut_path}")\r\n'
-            f'sc.TargetPath = "{target_path}"\r\n'
-            f'sc.Arguments = "{arguments}"\r\n'
-            f'sc.WorkingDirectory = "{working_dir}"\r\n'
-            f'sc.Save\r\n'
-        )
-        temp_vbs = None
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".vbs", delete=False, mode="w", encoding="utf-8") as f:
-                f.write(vbs_content)
-                temp_vbs = f.name
-            subprocess.run(
-                ["cscript", "//nologo", temp_vbs],
-                capture_output=True,
-                text=True,
-                check=True,
-                creationflags=0x08000000  # CREATE_NO_WINDOW
-            )
-            return True
-        except Exception:
-            # Fallback to powershell if cscript is not available
-            ps_cmd = (
-                f'$WshShell = New-Object -ComObject WScript.Shell; '
-                f'$Shortcut = $WshShell.CreateShortcut("{shortcut_path}"); '
-                f'$Shortcut.TargetPath = "{target_path}"; '
-                f'$Shortcut.Arguments = "{arguments}"; '
-                f'$Shortcut.WorkingDirectory = "{working_dir}"; '
-                f'$Shortcut.Save()'
-            )
+        shortcut_path = cls._legacy_shortcut_path()
+        if os.path.exists(shortcut_path):
             try:
-                subprocess.run(
-                    ["powershell", "-NoProfile", "-Command", ps_cmd],
-                    capture_output=True,
-                    text=True,
-                    check=True,
-                    creationflags=0x08000000  # CREATE_NO_WINDOW
-                )
-                return True
+                os.remove(shortcut_path)
             except Exception:
                 return False
-        finally:
-            if temp_vbs and os.path.exists(temp_vbs):
-                try:
-                    os.remove(temp_vbs)
-                except Exception:
-                    pass
+        return True

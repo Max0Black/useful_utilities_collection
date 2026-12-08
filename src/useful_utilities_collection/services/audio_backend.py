@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from typing import Optional
 from ctypes import POINTER, cast
 import sounddevice as sd
@@ -83,13 +84,35 @@ def set_default_microphone_level(level_percent: int) -> bool:
         return False
 
 
-def get_all_capture_devices():
+# Enumerating devices through the MMDevice API costs ~50 ms per device and runs
+# on the GUI thread. Callers that poll (the guard timer) pass max_age so they
+# reuse the last enumeration; the cached pycaw devices keep their endpoint
+# interface, so reading/setting volume on them stays cheap.
+_device_cache: dict = {"getter": None, "time": 0.0, "devices": None}
+
+
+def invalidate_device_cache() -> None:
+    _device_cache["devices"] = None
+
+
+def get_all_capture_devices(max_age: float = 0.0):
     try:
         mod = _get_audio_module()
-        return getattr(mod, "AudioUtilities", AudioUtilities).GetAllDevices(
-            EDataFlow.eCapture.value, DEVICE_STATE.ACTIVE.value
-        )
+        getter = getattr(mod, "AudioUtilities", AudioUtilities).GetAllDevices
+        now = time.monotonic()
+        cached = _device_cache["devices"]
+        if (
+            max_age > 0
+            and cached is not None
+            and _device_cache["getter"] is getter
+            and now - _device_cache["time"] < max_age
+        ):
+            return cached
+        devices = getter(EDataFlow.eCapture.value, DEVICE_STATE.ACTIVE.value)
+        _device_cache.update(getter=getter, time=now, devices=devices)
+        return devices
     except Exception:
+        invalidate_device_cache()
         return []
 
 

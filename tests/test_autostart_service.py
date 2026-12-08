@@ -25,10 +25,6 @@ class TestAutostartService(unittest.TestCase):
             'useful_utilities_collection.services.autostart_service.sys.platform',
             'win32'
         )
-        # Patch subprocess for shortcut creation
-        self.subprocess_patcher = patch(
-            'useful_utilities_collection.services.autostart_service.subprocess'
-        )
         # Patch os.path.exists for shortcut check
         self.exists_patcher = patch(
             'useful_utilities_collection.services.autostart_service.os.path.exists',
@@ -36,15 +32,11 @@ class TestAutostartService(unittest.TestCase):
         )
         self.winreg_patcher.start()
         self.platform_patcher.start()
-        self.mock_subprocess = self.subprocess_patcher.start()
         self.exists_patcher.start()
-
-        self.mock_subprocess.run.return_value = MagicMock(returncode=0)
 
     def tearDown(self):
         self.winreg_patcher.stop()
         self.platform_patcher.stop()
-        self.subprocess_patcher.stop()
         self.exists_patcher.stop()
 
     def test_enable_writes_registry(self):
@@ -83,13 +75,37 @@ class TestAutostartService(unittest.TestCase):
             self.assertFalse(svc.is_enabled())
         self.platform_patcher.start()
 
-    def test_enable_calls_cscript_and_creates_shortcut(self):
-        svc = AutostartService()
-        result = svc.enable()
-        self.assertTrue(result)
-        self.mock_subprocess.run.assert_called()
-        args, kwargs = self.mock_subprocess.run.call_args
-        self.assertEqual(args[0][0], "cscript")
+    def test_enable_uses_only_run_key_and_removes_legacy_shortcut(self):
+        # Two autostart entries launched the app twice; the second launch
+        # popped the window of the first one into the foreground.
+        with patch(
+            'useful_utilities_collection.services.autostart_service.os.path.exists',
+            return_value=True,
+        ), patch('useful_utilities_collection.services.autostart_service.os.remove') as mock_remove:
+            self.assertTrue(AutostartService().enable())
+            mock_remove.assert_called_once()
+            self.assertTrue(mock_remove.call_args[0][0].endswith("UsefulUtilitiesCollection.lnk"))
+
+    def test_enable_writes_minimized_command(self):
+        AutostartService().enable()
+        written = self.mock_winreg.SetValueEx.call_args[0][4]
+        self.assertTrue(written.endswith("--minimized"))
+
+    def test_enable_clears_task_manager_disabled_flag(self):
+        AutostartService().enable()
+        opened = [c.args[1] for c in self.mock_winreg.OpenKey.call_args_list]
+        self.assertIn(AutostartService.STARTUP_APPROVED_KEY, opened)
+        deleted = [c.args[1] for c in self.mock_winreg.DeleteValue.call_args_list]
+        self.assertIn(AutostartService.APP_NAME, deleted)
+
+    def test_is_enabled_false_when_disabled_in_task_manager(self):
+        # First query: Run value; second: StartupApproved flag (odd first byte = disabled)
+        self.mock_winreg.QueryValueEx.side_effect = [("cmd", 1), (b"\x03\x00\x00\x00", 3)]
+        self.assertFalse(AutostartService().is_enabled())
+
+    def test_is_enabled_true_when_approved_in_task_manager(self):
+        self.mock_winreg.QueryValueEx.side_effect = [("cmd", 1), (b"\x02\x00\x00\x00", 3)]
+        self.assertTrue(AutostartService().is_enabled())
 
     def test_get_target_executable_prioritizes_compiled_exe(self):
         with patch.object(sys, "executable", "C:\\Python311\\python.exe"):

@@ -86,7 +86,8 @@ class TestSettingsService(unittest.TestCase):
         mock_exists.return_value = False
         service = SettingsService()
         self.assertTrue(service.is_startup_enabled())
-        mock_open.assert_called_once()
+        opened = [c.args[1] for c in mock_open.call_args_list]
+        self.assertIn(r"Software\Microsoft\Windows\CurrentVersion\Run", opened)
 
     @patch('sys.platform', 'win32')
     @patch('useful_utilities_collection.services.autostart_service.winreg.OpenKey', side_effect=WindowsError)
