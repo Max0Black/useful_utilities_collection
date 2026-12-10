@@ -89,7 +89,7 @@ python build.py
 ```
 
 Once completed, your standalone executable is ready at:
-📂 `dist/UsefulUtilitiesCollection.exe`
+📂 `dist/UUC.exe`
 
 ---
 
