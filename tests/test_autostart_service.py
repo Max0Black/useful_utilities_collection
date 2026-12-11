@@ -53,6 +53,7 @@ class TestAutostartService(unittest.TestCase):
         self.assertTrue(result)
         self.mock_winreg.OpenKey.assert_called()
         self.mock_winreg.SetValueEx.assert_called()
+        self.mock_subprocess.run.assert_not_called()
 
     def test_disable_deletes_registry(self):
         svc = AutostartService()
@@ -83,7 +84,8 @@ class TestAutostartService(unittest.TestCase):
             self.assertFalse(svc.is_enabled())
         self.platform_patcher.start()
 
-    def test_enable_calls_cscript_and_creates_shortcut(self):
+    def test_enable_falls_back_to_shortcut(self):
+        self.mock_winreg.OpenKey.side_effect = PermissionError
         svc = AutostartService()
         result = svc.enable()
         self.assertTrue(result)
@@ -97,14 +99,14 @@ class TestAutostartService(unittest.TestCase):
                 mock_exists.side_effect = lambda p: "dist" in str(p) and str(p).endswith("UUC.exe")
                 target, args, workdir = AutostartService._get_target_executable_and_args()
                 self.assertTrue(target.endswith("UUC.exe"))
-                self.assertEqual(args, "--minimized")
+                self.assertEqual(args, "--autostart")
 
     def test_get_target_executable_when_frozen_exe(self):
         custom_exe_path = r"D:\Tools\UUC\UUC.exe"
         with patch.object(sys, "executable", custom_exe_path):
             target, args, workdir = AutostartService._get_target_executable_and_args()
             self.assertEqual(target, custom_exe_path)
-            self.assertEqual(args, "--minimized")
+            self.assertEqual(args, "--autostart")
             self.assertEqual(workdir, r"D:\Tools\UUC")
 
 

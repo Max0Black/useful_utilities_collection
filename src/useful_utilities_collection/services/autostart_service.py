@@ -18,9 +18,10 @@ class AutostartService:
         """Enable autostart. Returns True if either registry or shortcut succeeded."""
         if sys.platform != "win32":
             return False
-        reg_success = self._enable_registry()
-        shortcut_success = self._create_startup_shortcut(True)
-        return reg_success or shortcut_success
+        if self._enable_registry():
+            self._create_startup_shortcut(False)
+            return True
+        return self._create_startup_shortcut(True)
 
     def disable(self) -> bool:
         """Disable autostart. Returns True if either registry or shortcut succeeded."""
@@ -57,18 +58,18 @@ class AutostartService:
 
         if not is_python:
             # Running directly as standalone EXE — always use the current location of this EXE!
-            return str(current_exe), "--minimized", str(current_exe.parent)
+            return str(current_exe), "--autostart", str(current_exe.parent)
 
         # Running via Python interpreter in dev environment:
         # Check if a compiled UUC.exe exists in the local build dist directory
         project_root = Path(__file__).resolve().parent.parent.parent.parent
         dist_exe = project_root / "dist" / "UUC.exe"
         if dist_exe.exists():
-            return str(dist_exe.resolve()), "--minimized", str(dist_exe.parent.resolve())
+            return str(dist_exe.resolve()), "--autostart", str(dist_exe.parent.resolve())
 
         # Fallback to dev python script only if no compiled EXE exists at all
         main_py = Path(__file__).resolve().parent.parent / "main.py"
-        return str(current_exe), f'"{main_py}" --minimized', str(main_py.parent)
+        return str(current_exe), f'"{main_py}" --autostart', str(main_py.parent)
 
     # ---------------------------------------------------------------------
     # Internal helpers for registry manipulation

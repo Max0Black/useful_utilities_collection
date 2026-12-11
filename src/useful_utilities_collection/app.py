@@ -137,38 +137,47 @@ def _set_windows_app_id() -> None:
         pass
 
 
-def _try_focus_existing() -> bool:
-    """Try to signal an existing instance to show itself. Returns True if one was found."""
+def _connect_to_existing(show_window: bool) -> bool:
     socket = QLocalSocket()
     socket.connectToServer(_INSTANCE_KEY)
-    if socket.waitForConnected(500):
+    if not socket.waitForConnected(500):
+        return False
+    if show_window:
         socket.write(b"SHOW")
-        socket.flush()
         socket.waitForBytesWritten(300)
-        socket.disconnectFromServer()
-        return True
-    return False
+    socket.disconnectFromServer()
+    return True
 
 
 def run() -> int:
-    # --- Single Instance Check ---
     app = QApplication(sys.argv)
     app.setApplicationName("Useful Utilities Collection")
     app.setStyleSheet(APP_STYLE)
 
-    _set_windows_app_id()
-    _register_toast_compat_id()
-
-    if _try_focus_existing():
-        # Another instance is running — signal it and exit
-        return 0
-
     from PySide6.QtCore import QSettings
 
-    # --- Determine startup mode ---
-    _qs = QSettings("UsefulUtilitiesCollection", "UsefulUtilitiesCollection")
-    _persisted_minimized = _to_bool_setting(_qs.value("general/start_minimized", False))
-    is_minimized = ("--minimized" in sys.argv) or _persisted_minimized
+    settings = QSettings("UsefulUtilitiesCollection", "UsefulUtilitiesCollection")
+    autostart = "--autostart" in sys.argv
+    # Older Windows startup entries pass --minimized.
+    background_launch = autostart or "--minimized" in sys.argv
+    is_minimized = (
+        "--minimized" in sys.argv
+        or _to_bool_setting(settings.value("general/start_minimized", False))
+        or (autostart and _to_bool_setting(settings.value("general/close_to_tray", True)))
+    )
+    if _connect_to_existing(show_window=not background_launch):
+        return 0
+
+    local_server = QLocalServer()
+    if not local_server.listen(_INSTANCE_KEY):
+        if _connect_to_existing(show_window=not background_launch):
+            return 0
+        QLocalServer.removeServer(_INSTANCE_KEY)
+        if not local_server.listen(_INSTANCE_KEY):
+            return 1
+
+    _set_windows_app_id()
+    _register_toast_compat_id()
 
     # --- Loading/Splash Screen (skip if minimized) ---
     splash = None
@@ -176,7 +185,6 @@ def run() -> int:
         from useful_utilities_collection.core.translation import set_language, t
 
         # Load language settings early
-        settings = QSettings("UsefulUtilitiesCollection", "UsefulUtilitiesCollection")
         lang = str(settings.value("general/language", "en"))
         set_language(lang)
 
@@ -204,20 +212,17 @@ def run() -> int:
         if splash:
             splash.finish(window)
 
-    # --- Start local server so other instances can signal us ---
-    local_server = QLocalServer()
-    QLocalServer.removeServer(_INSTANCE_KEY)  # Remove stale socket if exists
-    local_server.listen(_INSTANCE_KEY)
-
     def on_new_connection():
-        client = local_server.nextPendingConnection()
-        if client:
-            client.waitForReadyRead(300)
-            # Any message means: bring window to front
-            window.show_and_activate()
+        while local_server.hasPendingConnections():
+            client = local_server.nextPendingConnection()
+            if client.bytesAvailable() or client.waitForReadyRead(300):
+                if bytes(client.readAll()) == b"SHOW":
+                    window.show_and_activate()
             client.disconnectFromServer()
+            client.deleteLater()
 
     local_server.newConnection.connect(on_new_connection)
+    on_new_connection()
 
     # Autostart: show tray notification 30 seconds after starting if guard is active
     if is_minimized:
