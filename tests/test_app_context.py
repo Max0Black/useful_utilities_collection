@@ -17,6 +17,10 @@ from useful_utilities_collection.core.app_context import AppContext
 from useful_utilities_collection.core.app_state import AppState
 
 class TestAppContext(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("useful_utilities_collection.core.app_context.MuteShortcut"))
+        self.enterContext(patch("useful_utilities_collection.core.app_context.MuteService"))
+
     @patch('useful_utilities_collection.core.app_context.SettingsService')
     @patch('useful_utilities_collection.core.app_context.InputLockService')
     @patch('useful_utilities_collection.core.app_context.MicrophoneGuardService')
@@ -27,7 +31,7 @@ class TestAppContext(unittest.TestCase):
         mock_settings_inst.get_language.return_value = "de"
         
         # Setup mic service mock
-        mock_mic_service.return_value._guard_enabled = False
+        mock_mic_service.return_value.guard_enabled = False
         
         context = AppContext()
         

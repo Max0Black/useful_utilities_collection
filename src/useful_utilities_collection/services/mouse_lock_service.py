@@ -4,6 +4,8 @@ from ctypes import wintypes
 import keyboard
 from pynput import mouse
 
+from useful_utilities_collection.services.hotkeys import keyboard_sequence
+
 
 class RECT(ctypes.Structure):
     _fields_ = [
@@ -84,16 +86,8 @@ class MouseLockService:
         return True
 
     def shutdown(self) -> None:
-        try:
-            keyboard.unhook_all()
-        except Exception:
-            pass
-        self._hotkey_handle = None
-        self._cleanup_listener()
-        self._release_cursor()
-        self._anchor = None
-        self._locked = False
-        self._emergency_unlock_requested = False
+        self._cleanup_hotkey()
+        self.unlock()
 
     def is_locked(self) -> bool:
         return self._locked
@@ -134,42 +128,7 @@ class MouseLockService:
             pass
 
     def _convert_portable_hotkey_to_keyboard(self, portable_hotkey: str) -> str:
-        if not portable_hotkey:
-            return self.EMERGENCY_HOTKEY
-        
-        first_part = portable_hotkey.split(",")[0].strip()
-        
-        key_map = {
-            "ctrl": "ctrl",
-            "alt": "alt",
-            "shift": "shift",
-            "meta": "win",
-            "ins": "insert",
-            "del": "delete",
-            "pgup": "page up",
-            "pgdn": "page down",
-            "backspace": "backspace",
-            "esc": "esc",
-            "enter": "enter",
-            "return": "enter",
-            "tab": "tab",
-            "space": "space",
-            "up": "up",
-            "down": "down",
-            "left": "left",
-            "right": "right",
-        }
-        
-        parts = first_part.split("+")
-        new_parts = []
-        for part in parts:
-            p = part.strip().lower()
-            if p in key_map:
-                new_parts.append(key_map[p])
-            else:
-                new_parts.append(p)
-                
-        return "+".join(new_parts)
+        return keyboard_sequence(portable_hotkey, self.EMERGENCY_HOTKEY)
 
     def _register_hotkey(self) -> None:
         self._cleanup_hotkey()

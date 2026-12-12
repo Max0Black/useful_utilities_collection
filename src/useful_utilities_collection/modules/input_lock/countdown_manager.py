@@ -1,4 +1,6 @@
-import time
+from math import ceil
+from time import monotonic
+
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from useful_utilities_collection.core.translation import t
@@ -18,22 +20,20 @@ class CountdownLockManager(QObject):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
         self._end_timestamp: float | None = None
-        self._current_duration: int = 0
 
     @property
     def is_active(self) -> bool:
         return self._timer.isActive()
 
-    def start(self, duration_seconds: int) -> None:
-        if duration_seconds <= 0:
-            return
-        self._current_duration = duration_seconds
-        self._end_timestamp = time.time() + duration_seconds
-        self.controller.lock_both()
+    def start(self, duration_seconds: int) -> bool:
+        if duration_seconds <= 0 or self.is_active or not self.controller.lock_both():
+            return False
+        self._end_timestamp = monotonic() + duration_seconds
         self._timer.start(1000)
         duration_text = self.format_duration(duration_seconds)
         self.started.emit(duration_seconds, duration_text)
         self._on_tick()
+        return True
 
     def stop(self) -> None:
         if self._timer.isActive():
@@ -45,7 +45,7 @@ class CountdownLockManager(QObject):
     def _on_tick(self) -> None:
         if self._end_timestamp is None:
             return
-        remaining = max(0, int(self._end_timestamp - time.time()))
+        remaining = max(0, ceil(self._end_timestamp - monotonic()))
         if remaining <= 0:
             self._timer.stop()
             self._end_timestamp = None

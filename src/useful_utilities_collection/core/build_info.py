@@ -29,11 +29,6 @@ def _read_version_resource() -> dict[str, str]:
 
     try:
         exe_path = sys.executable
-        info = win32api.GetFileVersionInfo(exe_path, "\\")
-        ms = info["FileVersionMS"]
-        ls = info["FileVersionLS"]
-        file_version = f"{(ms >> 16) & 0xFFFF}.{(ms >> 0) & 0xFFFF}.{(ls >> 16) & 0xFFFF}.{(ls >> 0) & 0xFFFF}"
-
         lang_codepage = win32api.GetFileVersionInfo(
             exe_path, "\\VarFileInfo\\Translation"
         )[0]
@@ -48,7 +43,6 @@ def _read_version_resource() -> dict[str, str]:
                 return ""
 
         return {
-            "file_version": file_version,
             "company": string_value("CompanyName"),
             "product": string_value("ProductName"),
             "description": string_value("FileDescription"),
@@ -60,18 +54,17 @@ def _read_version_resource() -> dict[str, str]:
         return {}
 
 
-def get_build_info() -> dict[str, str]:
+def get_build_info() -> dict[str, str | bool]:
     res = _read_version_resource()
     frozen = _is_frozen()
 
-    version = res.get("file_version") or __version__
     product = res.get("product") or __product_name__
     description = res.get("description") or __description__
     author = res.get("company") or __author__
     copyright_ = res.get("copyright") or __copyright__
     internal_name = res.get("internal_name") or __internal_name__
     original_filename = res.get("original_filename") or (
-        f"{__internal_name__}.exe" if frozen else "source (not built)"
+        f"{__internal_name__}.exe" if frozen else "main.py"
     )
 
     if frozen:
@@ -82,7 +75,8 @@ def get_build_info() -> dict[str, str]:
         build_time = _read_source_build_time()
 
     return {
-        "version": version,
+        "version": __version__,
+        "frozen": frozen,
         "author": author,
         "product": product,
         "description": description,
@@ -101,7 +95,8 @@ def get_build_info() -> dict[str, str]:
 def _read_pe_timestamp() -> str:
     try:
         import win32api
-        ts = win32api.GetFileVersionInfo(sys.executable, "\\")["FileDateLS"]
+        info = win32api.GetFileVersionInfo(sys.executable, "\\")
+        ts = (info["FileDateMS"] << 32) | info["FileDateLS"]
         if ts:
             return datetime.fromtimestamp(ts / 1e7 - 11644473600, tz=timezone.utc).strftime(
                 "%Y-%m-%d %H:%M:%S UTC"
@@ -122,7 +117,7 @@ def _read_pe_timestamp() -> str:
 
 def _read_source_build_time() -> str:
     try:
-        version_file = Path(__file__).resolve().parent / "version.py"
+        version_file = Path(__file__).resolve().parents[1] / "version.py"
         mtime = version_file.stat().st_mtime
         return datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
     except Exception:

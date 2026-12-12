@@ -128,8 +128,8 @@ class TestMouseLockService(unittest.TestCase):
         
         # Verify listener stopped
         self.mock_listener_inst.stop.assert_called_once()
-        # Verify all hotkeys removed on shutdown
-        self.mock_keyboard.unhook_all.assert_called_once()
+        self.mock_keyboard.remove_hotkey.assert_called_once()
+        self.mock_keyboard.unhook_all.assert_not_called()
         # Verify cursor released
         self.mock_user32.ClipCursor.assert_called_once_with(None)
 

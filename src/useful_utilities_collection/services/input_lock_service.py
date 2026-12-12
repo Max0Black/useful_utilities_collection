@@ -62,10 +62,11 @@ class InputLockService:
         return result
 
     def lock_both(self) -> bool:
-        keyboard_ok = self.keyboard_lock_service.lock()
-        mouse_ok = self.mouse_lock_service.lock()
+        if not self.keyboard_lock_service.lock() or not self.mouse_lock_service.lock():
+            self.unlock()
+            return False
         self._sync_state()
-        return keyboard_ok and mouse_ok
+        return True
 
     def unlock(self) -> bool:
         keyboard_ok = self.keyboard_lock_service.unlock()

@@ -1,26 +1,27 @@
-# ── Release metadata (edit before every build) ─────────────────────────────
+"""Release metadata shared by the UI and the Windows executable."""
 
-__version__      = "1.0.4"      
-__version_tuple__ = (1, 0, 4, 0)
+__version__ = "1.1.0"
+__version_tuple__ = (*map(int, __version__.split(".")), 0)
 
-__author__       = "Max0Black"
-__company__       = "Max0Black"
+__author__ = "Max0Black"
+__company__ = "Max0Black"
 __product_name__ = "Useful Utilities Collection"
-__description__  = "Useful Utilities Collection – System Tools"
-__copyright__    = f"© 2026 {__author__}"
-__license__      = "MIT"
-__exe_name__     = "UUC.exe"
+__description__ = "Useful Utilities Collection – System Tools"
+__copyright__ = f"© 2026 {__author__}"
+__license__ = "MIT"
+__exe_name__ = "UUC.exe"
 __internal_name__ = "UUC"
 __repository_url__ = "https://github.com/Max0Black/useful_utilities_collection"
 
 # ── Windows locale for version info (English US + Unicode) ─────────────────
-_LOCALE_ID       = "040904B0"
-_TRANSLATION     = (0x0409, 1200)
+_LOCALE_ID = "040904B0"
+_TRANSLATION = (0x0409, 1200)
 
 # ── Helper: generate version_info.txt content ───────────────────────────────
 
-def generate_version_info_txt() -> str:
-    fv = ",".join(str(x) for x in __version_tuple__)
+def generate_version_info_txt(filetime: int = 0) -> str:
+    high, low = divmod(filetime, 1 << 32)
+    fv = ", ".join(str(x) for x in __version_tuple__)
     fv_str = ".".join(str(x) for x in __version_tuple__)
 
     return f"""\
@@ -36,14 +37,14 @@ def generate_version_info_txt() -> str:
 
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=({", ".join(str(x) for x in __version_tuple__)}),
-    prodvers=({", ".join(str(x) for x in __version_tuple__)}),
+    filevers=({fv}),
+    prodvers=({fv}),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
     fileType=0x1,
     subtype=0x0,
-    date=(0, 0)
+    date=({high}, {low})
   ),
   kids=[
     StringFileInfo(
@@ -51,7 +52,7 @@ VSVersionInfo(
         StringTable(
           u'{_LOCALE_ID}',
           [
-            StringStruct(u'CompanyName', u'{__author__}'),
+            StringStruct(u'CompanyName', u'{__company__}'),
             StringStruct(u'FileDescription', u'{__description__}'),
             StringStruct(u'FileVersion', u'{fv_str}'),
             StringStruct(u'InternalName', u'{__internal_name__}'),

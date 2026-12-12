@@ -2,46 +2,44 @@
 
 # ── Design Tokens: Colors ─────────────────────────────────────────────
 # Core Brand & State
-PRIMARY = "#1f6feb"
-PRIMARY_HOVER = "#388bfd"
-ACCENT = "#58a6ff"
-ACCENT_BG = "rgba(88, 166, 255, 0.15)"
-SUCCESS = "#2ea043"
-SUCCESS_BG = "rgba(46, 160, 67, 0.15)"
-DANGER = "#f85149"
-DANGER_BG = "rgba(248, 81, 73, 0.15)"
+PRIMARY = "#4264dc"
+PRIMARY_HOVER = "#5075ef"
+ACCENT = "#93b4ff"
+ACCENT_BG = "#233352"
+SUCCESS = "#61d6ae"
+SUCCESS_BG = "#163633"
+DANGER = "#ff868f"
+DANGER_BG = "#43252e"
 
 # Surfaces & Backgrounds
-BG_BASE = "#0d1117"        # Canvas / window background
-BG_SURFACE = "#161b22"     # Elevated surfaces: sidebar, panels, cards, dialogs
-BG_INPUT = "#1a2030"       # Inputs, dropdowns, sub-cards
-BG_HOVER = "#212836"       # Interactive hover state
+BG_BASE = "#0e121b"
+BG_SURFACE = "#181f2c"
+BG_INPUT = "#111824"
+BG_HOVER = "#202b3d"
 BG_PROGRESS = "#0f141a"    # Track backgrounds
 BG_TOAST = "#1f3a6e"
 
 # Borders & Dividers
-BORDER_SUBTLE = "#212834"   # Dividers, separators, root boundaries
-BORDER_DEFAULT = "#2d333b"  # Standard panel, card, and input border
-BORDER_HOVER = "#3a4552"    # Focused or hovered borders
+BORDER_SUBTLE = "#232c3c"
+BORDER_DEFAULT = "#2a3548"
+BORDER_HOVER = "#526683"
 
 # Typography Colors
-TEXT_PRIMARY = "#ffffff"    # High contrast: headings, active buttons
-TEXT_DEFAULT = "#e6edf3"    # Standard readable text
-TEXT_MUTED = "#8b949e"      # Secondary descriptions, hints
-TEXT_DISABLED = "#484f58"   # Inactive indicators, disabled states
+TEXT_PRIMARY = "#f5f8ff"
+TEXT_DEFAULT = "#e5eaf4"
+TEXT_MUTED = "#a3b1c8"
+TEXT_DISABLED = "#75839a"
 
 # ── Design Tokens: Spacing & Radii Scale ──────────────────────────────
 RADIUS_SM = "6px"
 RADIUS_MD = "8px"
 RADIUS_LG = "10px"
-RADIUS_XL = "14px"
-RADIUS_XXL = "16px"
+RADIUS_XL = "13px"
 
-PAD_BTN_SM = "5px 12px"
+PAD_BTN_SM = "8px 14px"
 PAD_BTN = "10px 14px"
-PAD_BTN_LG = "12px 18px"
-PAD_INPUT = "6px 10px"
-PAD_CARD = "12px"
+PAD_BTN_LG = "9px 16px"
+PAD_INPUT = "7px 12px"
 PAD_TAG = "2px 6px"
 
 # ── Stylesheet Construction ───────────────────────────────────────────
@@ -54,7 +52,7 @@ QMainWindow {{
 
 QWidget {{
     color: {TEXT_DEFAULT};
-    font-family: "Segoe UI", "Inter", -apple-system, sans-serif;
+    font-family: "Segoe UI";
     font-size: 10pt;
 }}
 
@@ -62,22 +60,9 @@ QLabel {{
     background: transparent;
 }}
 
-QWidget#AppRoot {{
+QStackedWidget#ContentStack, QScrollArea#PageScroll,
+QScrollArea#PageScroll > QWidget > QWidget {{
     background: {BG_BASE};
-}}
-
-QStackedWidget#ContentStack {{
-    background: {BG_BASE};
-    border: 1px solid {BORDER_SUBTLE};
-    border-radius: {RADIUS_XXL};
-}}
-
-/* ── Scroll Areas ───────────────────────────────────────────── */
-QScrollArea#PageScroll, QScrollArea#MicGuardScroll,
-QScrollArea#PageScroll > QWidget > QWidget,
-QScrollArea#MicGuardScroll > QWidget > QWidget,
-QWidget#MicGuardInner {{
-    background: transparent;
     border: none;
 }}
 
@@ -98,55 +83,74 @@ QScrollBar::handle:vertical:hover {{
 }}
 
 /* ── Sidebar ────────────────────────────────────────────────── */
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+    height: 0;
+}}
+
 QWidget#Sidebar {{
-    background: {BG_SURFACE};
-    border: 1px solid {BORDER_DEFAULT};
-    border-radius: {RADIUS_XXL};
+    background: #131a26;
+    border-right: 1px solid {BORDER_SUBTLE};
     min-width: 220px;
     max-width: 240px;
 }}
 
 QLabel#SidebarTitle {{
     color: {TEXT_PRIMARY};
-    font-size: 13pt;
+    font-size: 15pt;
     font-weight: 700;
 }}
 
-QLabel#SidebarSubtitle {{
-    color: {TEXT_MUTED};
-    font-size: 8pt;
-    font-weight: 600;
-    margin-top: -2px;
-}}
-
-QLabel#SidebarIconLabel {{
-    font-size: 12pt;
-}}
-
-QFrame#SidebarGroupSeparator, QFrame#SidebarInnerSeparator {{
-    background: {BORDER_SUBTLE};
-    max-height: 1px;
-    margin: 4px 8px;
+QLabel#SidebarVersion {{
+    background: {BG_HOVER};
+    color: {TEXT_DEFAULT};
+    border-radius: {RADIUS_SM};
+    padding: 3px 7px;
+    font-size: 9pt;
 }}
 
 QPushButton#SidebarIconButton {{
-    background: {BG_SURFACE};
-    border: 1px solid {BORDER_DEFAULT};
-    border-radius: {RADIUS_LG};
-    padding: {PAD_BTN};
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: {RADIUS_MD};
+    padding: 10px 12px;
     text-align: left;
-    color: {TEXT_DEFAULT};
+    color: {TEXT_MUTED};
+    font-weight: 600;
 }}
 
 QPushButton#SidebarIconButton:hover {{
     background: {BG_HOVER};
+    color: {TEXT_PRIMARY};
 }}
 
 QPushButton#SidebarIconButton:checked {{
-    background: {PRIMARY};
-    border-color: {PRIMARY};
+    background: #304466;
     color: {TEXT_PRIMARY};
+    font-weight: 700;
 }}
+
+QPushButton#SidebarIconButton:focus {{
+    border-color: {BORDER_HOVER};
+}}
+
+QLabel#PageSubtitle {{
+    color: {TEXT_MUTED};
+    font-size: 10pt;
+}}
+
+QLabel#DetailValue {{
+    color: {ACCENT};
+    font-weight: 600;
+}}
+
+QLabel#MuteStatus {{
+    color: {TEXT_MUTED};
+    font-weight: 600;
+    font-size: 11pt;
+}}
+
+QLabel#MuteStatus[state="live"] {{ color: {SUCCESS}; }}
+QLabel#MuteStatus[state="muted"] {{ color: {DANGER}; }}
 
 /* ── Typographic Scale ──────────────────────────────────────── */
 QLabel#PageTitle {{
@@ -155,9 +159,9 @@ QLabel#PageTitle {{
     font-weight: 700;
 }}
 
-QLabel#SectionTitle, QLabel#ModernSectionHeader {{
+QLabel#SectionTitle {{
     color: {TEXT_PRIMARY};
-    font-size: 12pt;
+    font-size: 11pt;
     font-weight: 600;
 }}
 
@@ -177,34 +181,16 @@ QLabel#CardValue[role="danger"]  {{ color: {DANGER}; }}
 QLabel#CardValue[role="accent"], QLabel#VolumeMetricValue[accent="true"] {{ color: {ACCENT}; }}
 
 /* ── Panels & Cards ─────────────────────────────────────────── */
-QFrame#Panel, QFrame#ModernPanel, QDialog#GuardExitDialog {{
+QFrame#Panel, QDialog#GuardExitDialog {{
     background: {BG_SURFACE};
     border: 1px solid {BORDER_DEFAULT};
     border-radius: {RADIUS_XL};
 }}
 
-QFrame#GuardModePanel {{
-    background: {BG_SURFACE};
-    border: 1px solid {PRIMARY};
-    border-radius: 12px;
-}}
-
-QLabel#GuardModeTitle {{
-    color: {ACCENT};
-    font-size: 10pt;
-    font-weight: 700;
-}}
-
-QFrame#VolumeMetricCard, QFrame#AboutOssCard {{
+QFrame#VolumeMetricCard {{
     background: {BG_INPUT};
     border: 1px solid {BORDER_DEFAULT};
     border-radius: {RADIUS_LG};
-    padding: {PAD_CARD};
-}}
-
-QFrame#AppFooter {{
-    border: none;
-    border-top: 1px solid {BORDER_SUBTLE};
 }}
 
 /* ── Mic Tag Frames ─────────────────────────────────────────── */
@@ -225,6 +211,7 @@ QFrame#MicTagActive QLabel, QFrame#MicTagActiveSelected QLabel {{
     color: {SUCCESS};
 }}
 
+QFrame#MicTagActiveSelected {{ border-color: {ACCENT}; }}
 QFrame#MicTagSelected {{
     background: {ACCENT_BG};
     border-color: {ACCENT};
@@ -234,6 +221,7 @@ QFrame#MicTagSelected QLabel {{
     color: {ACCENT};
 }}
 
+QFrame#MicTagInactive:hover {{ border-color: {BORDER_HOVER}; }}
 QFrame#MicTagInactive QLabel {{
     color: {TEXT_MUTED};
 }}
@@ -291,7 +279,7 @@ QPushButton#DangerButton, QPushButton#ExitQuitButton {{
 }}
 
 QPushButton#DangerButton:hover, QPushButton#ExitQuitButton:hover {{
-    background: {DANGER};
+    background: #73323f;
 }}
 
 QPushButton#ExitCancelButton {{
@@ -339,11 +327,11 @@ QPushButton#SmallDangerButton {{
 }}
 
 QPushButton#SmallDangerButton:hover {{
-    background: {DANGER};
+    background: #73323f;
 }}
 
 /* ── Form Controls & Inputs ─────────────────────────────────── */
-QComboBox, QDoubleSpinBox, QSpinBox {{
+QComboBox, QDoubleSpinBox, QSpinBox, QLabel#HotkeyEditLabel {{
     background: {BG_INPUT};
     border: 1px solid {BORDER_DEFAULT};
     border-radius: {RADIUS_MD};
@@ -352,12 +340,29 @@ QComboBox, QDoubleSpinBox, QSpinBox {{
     min-width: 160px;
 }}
 
+QLabel#HotkeyEditLabel[recording="true"], QComboBox:focus, QDoubleSpinBox:focus,
+QSpinBox:focus, QPushButton:focus, QCheckBox::indicator:focus {{
+    border: 1px solid {ACCENT};
+}}
+
+QLabel#HotkeyEditLabel[recording="true"] {{
+    background: {ACCENT_BG};
+    color: {ACCENT};
+}}
+
+QPushButton:disabled, QComboBox:disabled, QSpinBox:disabled {{
+    color: {TEXT_DISABLED};
+    background: {BG_INPUT};
+}}
+
 QComboBox:hover, QDoubleSpinBox:hover, QSpinBox:hover {{
     border-color: {BORDER_HOVER};
 }}
 
+
 QComboBox::drop-down {{
     border: none;
+    width: 28px;
 }}
 
 QComboBox QAbstractItemView {{
@@ -380,14 +385,23 @@ QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
     background: {BG_HOVER};
 }}
 
+QMenu {{
+    background: {BG_SURFACE};
+    border: 1px solid {BORDER_DEFAULT};
+    padding: 5px;
+}}
+QMenu::item {{ padding: 7px 24px; border-radius: {RADIUS_SM}; }}
+QMenu::item:selected {{ background: {ACCENT_BG}; }}
+QMenu::separator {{ height: 1px; background: {BORDER_DEFAULT}; margin: 4px; }}
+
 QCheckBox {{
     spacing: 8px;
 }}
 
 QCheckBox::indicator {{
-    width: 18px;
+    width: 34px;
     height: 18px;
-    border-radius: 5px;
+    border-radius: 10px;
     border: 1px solid {BORDER_DEFAULT};
     background: {BG_INPUT};
 }}
@@ -446,9 +460,8 @@ QLabel#ToastMessage {{
 }}
 
 QFrame#GuardStatusIndicator {{
-    background: {BG_INPUT};
-    border: 1px solid {BORDER_DEFAULT};
-    border-radius: {RADIUS_MD};
+    border-top: 1px solid {BORDER_DEFAULT};
+    border-bottom: 1px solid {BORDER_DEFAULT};
 }}
 
 QLabel#GuardDot, QLabel#StatusIndicatorDot {{ font-size: 8pt; }}
@@ -463,7 +476,6 @@ QLabel#StatusIndicatorText {{ font-size: 11pt; font-weight: 600; color: {TEXT_PR
 QLabel#StatusIndicatorHint {{ font-size: 9pt; color: {TEXT_MUTED}; }}
 
 /* ── About Dialog ───────────────────────────────────────────── */
-QLabel#AboutOssTitle {{ color: {TEXT_PRIMARY}; font-size: 10pt; font-weight: 600; }}
 QLabel#AboutFieldValue {{ color: {TEXT_DEFAULT}; font-size: 9pt; font-weight: 600; }}
 QLabel#AboutVersionBadge {{
     background: {PRIMARY};
@@ -475,9 +487,20 @@ QLabel#AboutVersionBadge {{
 }}
 
 /* ── Timer & Countdown Lock ─────────────────────────────────── */
-QFrame#TimerWarningBox, QFrame#TimerDisplayPanel, QFrame#TimerDisplayBox {{
+QFrame#TimerWarningBox {{
+    background: #30291f;
+    border: 1px solid #55432c;
+    border-radius: {RADIUS_MD};
+}}
+
+QLabel#TimerWarningTitle {{
+    color: #ffcb82;
+    font-weight: 600;
+}}
+
+QFrame#TimerDisplayBox {{
     background: {DANGER_BG};
-    border: 1.5px solid {DANGER};
+    border: 1px solid {DANGER};
     border-radius: 12px;
 }}
 
@@ -488,7 +511,7 @@ QLabel#TimerCountdown {{
     font-family: "Consolas", "Courier New", monospace;
 }}
 
-QLabel#TimerWarningTitle, QLabel#TimerInfoText {{
+QLabel#TimerInfoText {{
     color: {DANGER};
     font-size: 11pt;
     font-weight: 700;

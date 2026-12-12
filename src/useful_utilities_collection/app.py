@@ -2,24 +2,17 @@ import math
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt, QRectF
+from PySide6.QtCore import QSettings, QTimer, Qt, QRectF
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QSplashScreen, QSystemTrayIcon
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QPen, QColor, QFont, QBrush
 
 from useful_utilities_collection.core.app_context import AppContext
+from useful_utilities_collection.services.settings_service import setting_bool
 from useful_utilities_collection.ui.main_window import MainWindow
-from useful_utilities_collection.ui.theme import APP_STYLE
+from useful_utilities_collection.ui.theme import ACCENT, APP_STYLE, BG_SURFACE, BORDER_DEFAULT, TEXT_DEFAULT
 
 _INSTANCE_KEY = "UUC_SingleInstance_7f3a2b"
-
-
-def _to_bool_setting(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.lower() in {"1", "true", "yes", "on"}
-    return bool(value)
 
 
 class AnimatedSplashScreen(QSplashScreen):
@@ -46,15 +39,15 @@ class AnimatedSplashScreen(QSplashScreen):
         self.base_pixmap.fill(Qt.transparent)
         p = QPainter(self.base_pixmap)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setBrush(QBrush(QColor("#161b22")))
-        p.setPen(QPen(QColor("#2d333b"), 1.5))
+        p.setBrush(QBrush(QColor(BG_SURFACE)))
+        p.setPen(QPen(QColor(BORDER_DEFAULT), 1.5))
         p.drawRoundedRect(QRectF(1, 1, 278, 318), 18, 18)
         if not self.logo_pixmap.isNull():
             lx = (280 - 140) // 2
             ly = 35
             p.drawPixmap(lx, ly, self.logo_pixmap)
         if self.message:
-            p.setPen(QColor("#e6edf3"))
+            p.setPen(QColor(TEXT_DEFAULT))
             font = QFont("Segoe UI", 10)
             font.setBold(True)
             p.setFont(font)
@@ -94,7 +87,8 @@ class AnimatedSplashScreen(QSplashScreen):
             lift = -math.sin(phase) * 5 if math.sin(phase) > 0 else 0
             alpha = int(140 + 115 * max(0.0, math.sin(phase)))
 
-            dot_color = QColor(88, 166, 255, alpha)
+            dot_color = QColor(ACCENT)
+            dot_color.setAlpha(alpha)
             painter.setBrush(QBrush(dot_color))
             painter.setPen(Qt.NoPen)
             dx = cx + (i - 1) * spacing
@@ -154,16 +148,14 @@ def run() -> int:
     app.setApplicationName("Useful Utilities Collection")
     app.setStyleSheet(APP_STYLE)
 
-    from PySide6.QtCore import QSettings
-
     settings = QSettings("UsefulUtilitiesCollection", "UsefulUtilitiesCollection")
     autostart = "--autostart" in sys.argv
     # Older Windows startup entries pass --minimized.
     background_launch = autostart or "--minimized" in sys.argv
     is_minimized = (
         "--minimized" in sys.argv
-        or _to_bool_setting(settings.value("general/start_minimized", False))
-        or (autostart and _to_bool_setting(settings.value("general/close_to_tray", True)))
+        or setting_bool(settings.value("general/start_minimized", False))
+        or (autostart and setting_bool(settings.value("general/close_to_tray", True)))
     )
     if _connect_to_existing(show_window=not background_launch):
         return 0
@@ -227,7 +219,7 @@ def run() -> int:
     # Autostart: show tray notification 30 seconds after starting if guard is active
     if is_minimized:
         def show_startup_notification():
-            if context.microphone_guard_service._guard_enabled:
+            if context.microphone_guard_service.guard_enabled:
                 from useful_utilities_collection.core.translation import t
                 window.tray_manager.show_message(
                     t("app.guard_active_startup_title"),
@@ -237,9 +229,8 @@ def run() -> int:
                 )
         QTimer.singleShot(30000, show_startup_notification)
 
-    exit_code = 0
     try:
-        exit_code = app.exec()
+        return app.exec()
     finally:
         context.input_lock_service.shutdown()
 

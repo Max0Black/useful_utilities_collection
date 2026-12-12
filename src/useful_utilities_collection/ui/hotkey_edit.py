@@ -11,7 +11,7 @@ class LiveHotkeyEdit(QLabel):
     Usage:
     - Click the label to start recording.
     - Press the desired key combo (modifiers + key). The display updates live.
-    - Click away (focus loss) to SAVE the recorded combo.
+    - The first non-modifier key commits the combination.
     - Press Escape to CANCEL and keep the old value.
     """
 
@@ -34,23 +34,13 @@ class LiveHotkeyEdit(QLabel):
         self.setMinimumWidth(200)
         self.setFixedHeight(36)
         self.setAlignment(Qt.AlignCenter)
-        self._style_idle()
         self._update_placeholder()
 
-    # ── Styling ───────────────────────────────────────────────────────
-    def _style_idle(self) -> None:
-        self.setStyleSheet(
-            "border: 1px solid #3a4552; border-radius: 8px; "
-            "background: #1a2030; color: #e6edf3; "
-            "font-family: 'Segoe UI'; font-size: 10pt; padding: 4px 12px;"
-        )
-
-    def _style_recording(self) -> None:
-        self.setStyleSheet(
-            "border: 2px solid #1f6feb; border-radius: 8px; "
-            "background: #0f2038; color: #58a6ff; "
-            "font-family: 'Segoe UI'; font-size: 10pt; padding: 4px 12px;"
-        )
+    def _set_recording(self, recording: bool) -> None:
+        self._capturing = recording
+        self.setProperty("recording", recording)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     # ── Public API ────────────────────────────────────────────────────
     def set_sequence(self, text: str) -> None:
@@ -69,18 +59,16 @@ class LiveHotkeyEdit(QLabel):
 
     # ── Capture lifecycle ─────────────────────────────────────────────
     def _start_capture(self) -> None:
-        self._capturing = True
+        self._set_recording(True)
         self._pressed_keys.clear()
         self._recorded_sequence = ""
-        self._style_recording()
         self.setText(t("settings.shortcut_recording"))
         self.setFocus()
 
     def _commit_capture(self) -> None:
         """Save the recorded combo (if any) and leave capture mode."""
-        self._capturing = False
+        self._set_recording(False)
         self._pressed_keys.clear()
-        self._style_idle()
         if self._recorded_sequence:
             self._current_sequence = self._recorded_sequence
             self._on_saved(self._current_sequence)
@@ -88,10 +76,9 @@ class LiveHotkeyEdit(QLabel):
 
     def _cancel_capture(self) -> None:
         """Discard the in-progress recording and restore old value."""
-        self._capturing = False
+        self._set_recording(False)
         self._pressed_keys.clear()
         self._recorded_sequence = ""
-        self._style_idle()
         self._update_placeholder()
 
     # ── Key events ────────────────────────────────────────────────────
@@ -145,5 +132,5 @@ class LiveHotkeyEdit(QLabel):
 
     def focusOutEvent(self, event) -> None:
         if self._capturing:
-            self._commit_capture()
+            self._cancel_capture()
         super().focusOutEvent(event)

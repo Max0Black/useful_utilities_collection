@@ -1,5 +1,7 @@
 import keyboard
 
+from useful_utilities_collection.services.hotkeys import keyboard_sequence
+
 
 class KeyboardLockService:
     EMERGENCY_HOTKEY = "shift+alt+m"
@@ -16,42 +18,7 @@ class KeyboardLockService:
         self._setup_hotkey()
 
     def _convert_portable_hotkey_to_keyboard(self, portable_hotkey: str) -> str:
-        if not portable_hotkey:
-            return self.EMERGENCY_HOTKEY
-
-        first_part = portable_hotkey.split(",")[0].strip()
-
-        key_map = {
-            "ctrl": "ctrl",
-            "alt": "alt",
-            "shift": "shift",
-            "meta": "win",
-            "ins": "insert",
-            "del": "delete",
-            "pgup": "page up",
-            "pgdn": "page down",
-            "backspace": "backspace",
-            "esc": "esc",
-            "enter": "enter",
-            "return": "enter",
-            "tab": "tab",
-            "space": "space",
-            "up": "up",
-            "down": "down",
-            "left": "left",
-            "right": "right",
-        }
-
-        parts = first_part.split("+")
-        new_parts = []
-        for part in parts:
-            p = part.strip().lower()
-            if p in key_map:
-                new_parts.append(key_map[p])
-            else:
-                new_parts.append(p)
-
-        return "+".join(new_parts)
+        return keyboard_sequence(portable_hotkey, self.EMERGENCY_HOTKEY)
 
     def _setup_hotkey(self) -> None:
         try:
@@ -81,7 +48,10 @@ class KeyboardLockService:
         self._pressed_scan_codes.clear()
         self._pressed_names.clear()
         self._setup_hotkey()
-        self._hook = keyboard.hook(self._on_key_event, suppress=True)
+        try:
+            self._hook = keyboard.hook(self._on_key_event, suppress=True)
+        except OSError:
+            return False
         self._locked = True
         return True
 

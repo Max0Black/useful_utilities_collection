@@ -115,6 +115,13 @@ class TestInputLockService(unittest.TestCase):
         self.mock_mouse_service.unlock.assert_called()
         self.assertEqual(len(cb_called), 1)
 
+    def test_partial_timer_lock_releases_both_devices(self):
+        service = InputLockService(self.mock_settings)
+        self.mock_mouse_service.lock.return_value = False
+        self.assertFalse(service.lock_both())
+        self.mock_keyboard_service.unlock.assert_called_once()
+        self.mock_mouse_service.unlock.assert_called_once()
+
     def test_update_hotkey(self):
         service = InputLockService(self.mock_settings)
         service.update_hotkey()

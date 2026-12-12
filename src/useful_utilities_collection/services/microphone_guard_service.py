@@ -3,12 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
-import sounddevice as sd
-from comtypes import CLSCTX_ALL
-from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume, EDataFlow, DEVICE_STATE
 from PySide6.QtCore import QSettings
 
 from useful_utilities_collection.services import audio_backend
+from useful_utilities_collection.services.settings_service import setting_bool
 
 
 @dataclass
@@ -37,7 +35,7 @@ class MicrophoneGuardService:
             "UsefulUtilitiesCollection",
         )
         self._selected_device_id: Optional[str] = self._settings.value("microphone_guard/selected_device_id", "")
-        self._guard_enabled: bool = self._to_bool(
+        self._guard_enabled: bool = setting_bool(
             self._settings.value("microphone_guard/guard_enabled", False)
         )
         self._guard_mode: str = self._settings.value("microphone_guard/guard_mode", "selected")
@@ -54,7 +52,7 @@ class MicrophoneGuardService:
         self._legacy_target_level: int = int(
             self._settings.value("microphone_guard/target_level", 80)
         )
-        self._legacy_auto_restore: bool = self._to_bool(
+        self._legacy_auto_restore: bool = setting_bool(
             self._settings.value("microphone_guard/auto_restore", True)
         )
         self._target_level = self._legacy_target_level
@@ -62,6 +60,14 @@ class MicrophoneGuardService:
         
         # Initial scan to populate cache
         self.list_devices()
+
+    @property
+    def guard_enabled(self) -> bool:
+        return self._guard_enabled
+
+    @property
+    def devices(self) -> tuple[MicrophoneDevice, ...]:
+        return tuple(self._cached_devices)
 
     def _device_settings_prefix(self, device_id: str) -> str:
         safe_id = str(device_id).replace("{", "").replace("}", "").replace("/", "_").replace("\\", "_")
@@ -82,9 +88,7 @@ class MicrophoneGuardService:
 
         try:
             pycaw_devices = audio_backend.get_all_capture_devices()
-            from PySide6.QtCore import QCoreApplication
             for pycaw_dev in pycaw_devices:
-                QCoreApplication.processEvents()
                 device_id = pycaw_dev.id
                 display_name = pycaw_dev.FriendlyName or "Microphone"
                 is_default = (device_id == default_id) if default_id else False
@@ -97,9 +101,9 @@ class MicrophoneGuardService:
                 legacy_restore = self._legacy_auto_restore if is_default else True
                 
                 target_level = int(self._settings.value(f"{prefix}/target_level", legacy_target))
-                default_guard_state = True if is_default else False
-                guard_enabled = self._to_bool(self._settings.value(f"{prefix}/guard_enabled", default_guard_state))
-                auto_restore = self._to_bool(self._settings.value(f"{prefix}/auto_restore", legacy_restore))
+                default_guard_state = is_default and self._guard_mode != "specific"
+                guard_enabled = setting_bool(self._settings.value(f"{prefix}/guard_enabled", default_guard_state))
+                auto_restore = setting_bool(self._settings.value(f"{prefix}/auto_restore", legacy_restore))
                 
                 current_level = 0
                 try:
@@ -138,23 +142,38 @@ class MicrophoneGuardService:
     def refresh_devices(self) -> list[MicrophoneDevice]:
         return self.list_devices()
 
+    def selected_device(self) -> MicrophoneDevice | None:
+        default = None
+        for device in self._cached_devices:
+            if device.device_id == self._selected_device_id:
+                return device
+            if device.is_default:
+                default = device
+        return default
+
     def refresh_selected_device_state(self) -> Optional[MicrophoneDevice]:
-        selected_id = self.get_selected_device_id()
-        devices = self.list_devices()
-        for d in devices:
-            if d.device_id == selected_id:
-                return d
-        for d in devices:
-            if d.is_default:
-                return d
-        return devices[0] if devices else None
+        devices = self.refresh_devices()
+        return self.selected_device() or (devices[0] if devices else None)
+
+    @property
+    def guarded_devices(self) -> tuple[MicrophoneDevice, ...]:
+        """The dashboard, device list and enforcement use the same selection."""
+        if not self.guard_enabled:
+            return ()
+        if self._guard_mode == "all":
+            return self.devices
+        if self._guard_mode == "specific":
+            return tuple(device for device in self.devices if device.guard_enabled)
+        selected = self.selected_device()
+        return (selected,) if selected else ()
 
     def get_selected_device_id(self) -> Optional[str]:
-        if not self._selected_device_id:
-            return self._get_default_device_id()
-        return self._selected_device_id or None
+        return self._selected_device_id or self._get_default_device_id()
 
     def set_selected_device_id(self, device_id: str) -> None:
+        # Browsing the configuration of a different device must not move its protection.
+        if self.guarded_devices and self._guard_mode == "selected":
+            self._save_guard_selection({d.device_id for d in self.guarded_devices}, "specific")
         self._selected_device_id = device_id
         self._settings.setValue("microphone_guard/selected_device_id", device_id)
         self._settings.sync()
@@ -175,28 +194,50 @@ class MicrophoneGuardService:
                 return d
         return None
 
-    def set_target_level(self, device_id: str, level: int) -> None:
-        level = max(0, min(100, level))
-        # Handle legacy / default-capture mapping
-        is_default_id = False
-        if device_id == "default-capture":
-            target = self.refresh_selected_device_state()
-            device_id = target.device_id if target else "default-capture"
-            is_default_id = True
-            
+    def _save_device_setting(self, device_id: str, key: str, value: int | bool) -> None:
+        device = self.get_device(device_id)
+        if device is not None:
+            device_id = device.device_id
+            setattr(device, key, value)
         prefix = self._device_settings_prefix(device_id)
-        self._settings.setValue(f"{prefix}/target_level", level)
-        
-        # Check if this device is default to update legacy setting
-        default_device = self.get_device("default-capture")
-        if is_default_id or (default_device and default_device.device_id == device_id):
-            self._settings.setValue("microphone_guard/target_level", level)
-            self._target_level = level
-            
+        self._settings.setValue(f"{prefix}/{key}", value)
+        if device_id == "default-capture" or (device and device.is_default):
+            self._settings.setValue(f"microphone_guard/{key}", value)
+            if key == "target_level":
+                self._legacy_target_level = self._target_level = value
+            else:
+                self._legacy_auto_restore = self._auto_restore = value
         self._settings.sync()
-        for d in self._cached_devices:
-            if d.device_id == device_id:
-                d.target_level = level
+
+    def set_target_level(self, device_id: str, level: int) -> None:
+        self._save_device_setting(device_id, "target_level", max(0, min(100, level)))
+
+    def _save_guard_selection(self, device_ids: set[str], mode: str) -> None:
+        for device in self.devices:
+            enabled = device.device_id in device_ids
+            device.guard_enabled = enabled
+            prefix = self._device_settings_prefix(device.device_id)
+            self._settings.setValue(f"{prefix}/guard_enabled", enabled)
+        self._guard_enabled = bool(device_ids)
+        self._settings.setValue("microphone_guard/guard_enabled", self.guard_enabled)
+        self.set_guard_mode(mode)
+
+    def toggle_device(self, device_id: str) -> bool:
+        """Switch from a group to an explicit selection on the first individual edit."""
+        if not any(device.device_id == device_id for device in self.devices):
+            return False
+        active = {device.device_id for device in self.guarded_devices}
+        if device_id in active:
+            active.remove(device_id)
+        else:
+            active.add(device_id)
+        self._save_guard_selection(active, "specific")
+        return device_id in active
+
+    def toggle_all(self) -> None:
+        devices = self.refresh_devices()
+        active = set() if self.guard_enabled else {device.device_id for device in devices}
+        self._save_guard_selection(active, "all" if active else "specific")
 
     def set_device_guard_enabled(self, device_id: str, enabled: bool) -> None:
         prefix = self._device_settings_prefix(device_id)
@@ -224,25 +265,7 @@ class MicrophoneGuardService:
         return bool(device.guard_enabled) if device else False
 
     def set_auto_restore(self, device_id: str, enabled: bool) -> None:
-        is_default_id = False
-        if device_id == "default-capture":
-            target = self.refresh_selected_device_state()
-            device_id = target.device_id if target else "default-capture"
-            is_default_id = True
-            
-        prefix = self._device_settings_prefix(device_id)
-        self._settings.setValue(f"{prefix}/auto_restore", enabled)
-        
-        # Check if this device is default to update legacy setting
-        default_device = self.get_device("default-capture")
-        if is_default_id or (default_device and default_device.device_id == device_id):
-            self._settings.setValue("microphone_guard/auto_restore", enabled)
-            self._auto_restore = enabled
-            
-        self._settings.sync()
-        for d in self._cached_devices:
-            if d.device_id == device_id:
-                d.auto_restore = enabled
+        self._save_device_setting(device_id, "auto_restore", enabled)
 
     def set_current_level(self, device_id: str, level: int) -> bool:
         if device_id == "default-capture":
@@ -254,140 +277,55 @@ class MicrophoneGuardService:
             self.refresh_devices()
         return changed
 
+    def _restore(self, device: MicrophoneDevice, *, verify: bool = False) -> GuardRestoreResult:
+        previous = device.current_level
+        target = device.target_level
+        result = GuardRestoreResult(False, previous, previous, target)
+        if not self.guard_enabled or not device.auto_restore or previous == target:
+            return result
+        if not self._set_device_volume_level(device.device_id, target):
+            return result
+
+        self._last_correction_text = datetime.now().strftime("%d.%m.%Y, %H:%M:%S")
+        self._last_correction_from = previous
+        self._last_correction_to = target
+        self._settings.setValue("microphone_guard/last_correction_text", self._last_correction_text)
+        self._settings.setValue("microphone_guard/last_correction_from", previous)
+        self._settings.setValue("microphone_guard/last_correction_to", target)
+        self._settings.sync()
+        measured = self._get_device_volume_level(device.device_id) if verify else None
+        device.current_level = target if measured is None else measured
+        return GuardRestoreResult(True, previous, device.current_level, target)
+
     def enforce_guard(self, device_id: str) -> GuardRestoreResult:
-        if device_id == "default-capture":
-            target = self.refresh_selected_device_state()
-            device_id = target.device_id if target else "default-capture"
-            
         device = self.get_device(device_id)
         if device is None:
             return GuardRestoreResult(restored=False)
-
-        if not self._guard_enabled or not device.auto_restore:
-            return GuardRestoreResult(
-                restored=False,
-                previous_level=device.current_level,
-                current_level=device.current_level,
-                target_level=device.target_level,
-            )
-
-        previous_level = int(device.current_level)
-        target_level = int(device.target_level)
-
-        if previous_level != target_level:
-            changed = self._set_device_volume_level(device_id, target_level)
-            if changed:
-                self._last_correction_text = datetime.now().strftime("%d.%m.%Y, %H:%M:%S")
-                self._last_correction_from = previous_level
-                self._last_correction_to = target_level
-                self._settings.setValue("microphone_guard/last_correction_text", self._last_correction_text)
-                self._settings.setValue("microphone_guard/last_correction_from", previous_level)
-                self._settings.setValue("microphone_guard/last_correction_to", target_level)
-                self._settings.sync()
-                current_level = self._get_device_volume_level(device_id) or target_level
-                device.current_level = current_level
-                return GuardRestoreResult(
-                    restored=True,
-                    previous_level=previous_level,
-                    current_level=current_level,
-                    target_level=target_level,
-                )
-
-        return GuardRestoreResult(
-            restored=False,
-            previous_level=previous_level,
-            current_level=previous_level,
-            target_level=target_level,
-        )
+        return self._restore(device, verify=True)
 
     def refresh_and_enforce_selected(self) -> GuardRestoreResult:
-        # Performance: only call list_devices() once per tick
         devices = self.refresh_devices()
+        corrections = []
+        last = None
+        for device in self.guarded_devices:
+            result = self._restore(device)
+            if result.restored:
+                last = result
+                corrections.append({
+                    "name": device.display_name,
+                    "device_id": device.device_id,
+                    "previous": result.previous_level,
+                    "target": result.target_level,
+                })
 
-        if not self._guard_enabled:
-            # Use cached data – avoid second API round-trip
-            selected_id = self.get_selected_device_id()
-            selected_dev = next(
-                (d for d in devices if d.device_id == selected_id),
-                next((d for d in devices if d.is_default), devices[0] if devices else None)
-            )
-            return GuardRestoreResult(
-                restored=False,
-                previous_level=selected_dev.current_level if selected_dev else None,
-                current_level=selected_dev.current_level if selected_dev else None,
-                target_level=selected_dev.target_level if selected_dev else None
-            )
+        if last is not None:
+            last.corrected_devices = corrections
+            return last
 
-        mode = self.get_guard_mode()
-        devices_to_guard = []
-        if mode == "selected":
-            selected_id = self.get_selected_device_id()
-            for d in devices:
-                if d.device_id == selected_id:
-                    devices_to_guard.append(d)
-                    break
-            if not devices_to_guard:
-                for d in devices:
-                    if d.is_default:
-                        devices_to_guard.append(d)
-                        break
-        elif mode == "all":
-            devices_to_guard = devices
-        elif mode == "specific":
-            devices_to_guard = [d for d in devices if d.guard_enabled]
-
-        restored_any = False
-        last_restored_result = None
-        corrected_devices = []
-
-        for dev in devices_to_guard:
-            if not dev.auto_restore:
-                continue
-
-            previous_level = dev.current_level
-            target_level = dev.target_level
-
-            if previous_level != target_level:
-                changed = self._set_device_volume_level(dev.device_id, target_level)
-                if changed:
-                    restored_any = True
-                    self._last_correction_text = datetime.now().strftime("%d.%m.%Y, %H:%M:%S")
-                    self._last_correction_from = previous_level
-                    self._last_correction_to = target_level
-                    self._settings.setValue("microphone_guard/last_correction_text", self._last_correction_text)
-                    self._settings.setValue("microphone_guard/last_correction_from", previous_level)
-                    self._settings.setValue("microphone_guard/last_correction_to", target_level)
-                    self._settings.sync()
-                    dev.current_level = target_level
-                    corrected_devices.append({
-                        "name": dev.display_name,
-                        "device_id": dev.device_id,
-                        "previous": previous_level,
-                        "target": target_level
-                    })
-                    last_restored_result = GuardRestoreResult(
-                        restored=True,
-                        previous_level=previous_level,
-                        current_level=target_level,
-                        target_level=target_level
-                    )
-
-        if restored_any and last_restored_result:
-            last_restored_result.corrected_devices = corrected_devices
-            return last_restored_result
-
-        # Use cached result from devices list – avoid second API call
-        selected_id = self.get_selected_device_id()
-        selected_dev = next(
-            (d for d in devices if d.device_id == selected_id),
-            next((d for d in devices if d.is_default), devices[0] if devices else None)
-        )
-        return GuardRestoreResult(
-            restored=False,
-            previous_level=selected_dev.current_level if selected_dev else None,
-            current_level=selected_dev.current_level if selected_dev else None,
-            target_level=selected_dev.target_level if selected_dev else None
-        )
+        selected = self.selected_device() or (devices[0] if devices else None)
+        if selected is None:
+            return GuardRestoreResult(restored=False)
+        return GuardRestoreResult(False, selected.current_level, selected.current_level, selected.target_level)
 
     def get_last_correction_text(self) -> str:
         return self._last_correction_text
@@ -408,8 +346,8 @@ class MicrophoneGuardService:
         legacy_restore = self._legacy_auto_restore
 
         target_level = int(self._settings.value(f"{prefix}/target_level", legacy_target))
-        guard_enabled = self._to_bool(self._settings.value(f"{prefix}/guard_enabled", True))
-        auto_restore = self._to_bool(self._settings.value(f"{prefix}/auto_restore", legacy_restore))
+        guard_enabled = setting_bool(self._settings.value(f"{prefix}/guard_enabled", True))
+        auto_restore = setting_bool(self._settings.value(f"{prefix}/auto_restore", legacy_restore))
 
         return MicrophoneDevice(
             device_id=default_id,
@@ -441,11 +379,3 @@ class MicrophoneGuardService:
 
     def _set_device_volume_level(self, device_id: str, level_percent: int) -> bool:
         return audio_backend.set_device_volume_level(device_id, level_percent)
-
-    @staticmethod
-    def _to_bool(value) -> bool:
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, str):
-            return value.lower() in {"1", "true", "yes", "on"}
-        return bool(value)

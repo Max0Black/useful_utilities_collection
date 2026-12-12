@@ -75,7 +75,7 @@ class TrayManager(QObject):
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.Trigger:
             if self.window.isVisible():
-                self.window.hide()
+                self.window.hide_to_tray()
             else:
                 self.window.show_and_activate()
         elif reason == QSystemTrayIcon.DoubleClick:
@@ -85,7 +85,9 @@ class TrayManager(QObject):
         if not hasattr(self, "mg_action"):
             return
         svc = self.context.microphone_guard_service
-        self.mg_action.setChecked(svc._guard_enabled)
+        selected = svc.selected_device()
+        self.mg_action.setEnabled(selected is not None)
+        self.mg_action.setChecked(selected in svc.guarded_devices)
         self.mouse_action.setChecked(self.context.input_lock_service.mouse_locked())
         self.keyboard_action.setChecked(self.context.input_lock_service.keyboard_locked())
 
@@ -111,11 +113,10 @@ class TrayManager(QObject):
 
     def _toggle_microphone_guard(self) -> None:
         svc = self.context.microphone_guard_service
-        device_id = svc.get_selected_device_id()
-        if device_id:
-            current = svc.is_device_guard_enabled(device_id)
-            svc.set_guard_enabled(device_id, not current)
-            self.context.notify_state_changed()
+        device = svc.selected_device()
+        if device:
+            svc.toggle_device(device.device_id)
+        self.context.notify_state_changed()
 
     def _toggle_mouse_lock(self) -> None:
         from useful_utilities_collection.modules.input_lock.controller import InputLockController

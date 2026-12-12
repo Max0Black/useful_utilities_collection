@@ -2,27 +2,25 @@ class InputLockController:
     def __init__(self, context):
         self.context = context
 
-    def toggle_keyboard_lock(self) -> None:
+    def toggle_keyboard_lock(self) -> bool:
         service = self.context.input_lock_service
 
         if service.keyboard_locked():
-            service.unlock_keyboard()
-        else:
-            service.lock_keyboard()
+            return service.unlock_keyboard()
+        return service.lock_keyboard()
 
-    def toggle_mouse_lock(self) -> None:
+    def toggle_mouse_lock(self) -> bool:
         service = self.context.input_lock_service
 
         if service.mouse_locked():
-            service.unlock_mouse()
-        else:
-            service.lock_mouse()
+            return service.unlock_mouse()
+        return service.lock_mouse()
 
     def unlock_all(self) -> None:
         self.context.input_lock_service.unlock()
 
-    def lock_both(self) -> None:
-        self.context.input_lock_service.lock_both()
+    def lock_both(self) -> bool:
+        return self.context.input_lock_service.lock_both()
 
     def unlock_both(self) -> None:
         self.context.input_lock_service.unlock()

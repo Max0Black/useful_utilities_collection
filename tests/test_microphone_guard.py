@@ -24,13 +24,13 @@ class TestMicrophoneGuardService(unittest.TestCase):
         self.mock_qsettings_class.return_value = self.mock_qsettings_inst
 
         # Mock sounddevice library
-        self.sd_patcher = patch('useful_utilities_collection.services.microphone_guard_service.sd')
+        self.sd_patcher = patch('useful_utilities_collection.services.audio_backend.sd')
         self.mock_sd = self.sd_patcher.start()
         self.mock_sd.default.device = (1, 2)
         self.mock_sd.query_devices.return_value = {"name": "Test Microphone"}
 
         # Mock AudioUtilities and pycaw components
-        self.pycaw_patcher = patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities')
+        self.pycaw_patcher = patch('useful_utilities_collection.services.audio_backend.AudioUtilities')
         self.mock_audio_utilities = self.pycaw_patcher.start()
 
         # Mock IAudioEndpointVolume interface
@@ -38,12 +38,24 @@ class TestMicrophoneGuardService(unittest.TestCase):
         self.mock_volume_endpoint.GetMasterVolumeLevelScalar.return_value = 0.8  # 80%
         
         mic = self.mock_audio_utilities.GetMicrophone.return_value
+        mic.GetId.return_value = "default-capture"
         mic.Activate.return_value.QueryInterface.return_value = self.mock_volume_endpoint
 
     def tearDown(self):
         self.qsettings_patcher.stop()
         self.sd_patcher.stop()
         self.pycaw_patcher.stop()
+
+    def test_individual_toggle_after_guarding_all(self):
+        devices = [MagicMock(id=uid, FriendlyName=uid) for uid in ("usb", "headset")]
+        self.mock_audio_utilities.GetAllDevices.return_value = devices
+        service = MicrophoneGuardService()
+        service.toggle_all()
+        self.assertFalse(service.toggle_device("usb"))
+        self.assertEqual([d.device_id for d in service.guarded_devices], ["headset"])
+        service.refresh_and_enforce_selected()
+        devices[0].EndpointVolume.SetMasterVolumeLevelScalar.assert_not_called()
+        devices[1].EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once()
 
     def test_default_initialization(self):
         service = MicrophoneGuardService()
@@ -172,7 +184,7 @@ class TestMicrophoneGuardService(unittest.TestCase):
     # Tests for "activate all" / toggle-all interaction model
     # ─────────────────────────────────────────────────────────────────
 
-    @patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities.GetAllDevices')
+    @patch('useful_utilities_collection.services.audio_backend.AudioUtilities.GetAllDevices')
     def test_toggle_all_enables_guard_on_all_devices(self, mock_get_all_devices):
         """Activating the guard in 'all' mode should protect every listed device."""
         mock_dev1 = MagicMock()
@@ -208,7 +220,7 @@ class TestMicrophoneGuardService(unittest.TestCase):
         mock_dev1.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(0.8, None)
         mock_dev2.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(0.9, None)
 
-    @patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities.GetAllDevices')
+    @patch('useful_utilities_collection.services.audio_backend.AudioUtilities.GetAllDevices')
     def test_toggle_all_disables_guard_stops_enforcement(self, mock_get_all_devices):
         """After deactivating all, the guard should not restore any device volume."""
         mock_dev1 = MagicMock()
@@ -230,7 +242,7 @@ class TestMicrophoneGuardService(unittest.TestCase):
         self.assertFalse(result.restored)
         mock_dev1.EndpointVolume.SetMasterVolumeLevelScalar.assert_not_called()
 
-    @patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities.GetAllDevices')
+    @patch('useful_utilities_collection.services.audio_backend.AudioUtilities.GetAllDevices')
     def test_guard_active_devices_appear_as_active(self, mock_get_all_devices):
         """When guard is globally enabled, all listed devices should have is_default or similar
         accessible properties that the UI can use to style them green."""
@@ -256,7 +268,7 @@ class TestMicrophoneGuardService(unittest.TestCase):
         service = MicrophoneGuardService()
         self.assertFalse(service._guard_enabled)
 
-    @patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities.GetAllDevices')
+    @patch('useful_utilities_collection.services.audio_backend.AudioUtilities.GetAllDevices')
     def test_single_mic_toggle_via_selected_device(self, mock_get_all_devices):
         """Clicking a selected mic tag should toggle the global guard for that device."""
         mock_dev1 = MagicMock()
@@ -278,7 +290,7 @@ class TestMicrophoneGuardService(unittest.TestCase):
         service.set_guard_enabled("device-1", False)
         self.assertFalse(service._guard_enabled)
 
-    @patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities.GetAllDevices')
+    @patch('useful_utilities_collection.services.audio_backend.AudioUtilities.GetAllDevices')
     def test_enforce_guard_multiple_devices(self, mock_get_all_devices):
         # Setup mock devices
         mock_dev1 = MagicMock()
@@ -311,7 +323,7 @@ class TestMicrophoneGuardService(unittest.TestCase):
         mock_dev1.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(0.8, None)
         mock_dev2.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(0.9, None)
 
-    @patch('useful_utilities_collection.services.microphone_guard_service.AudioUtilities.GetAllDevices')
+    @patch('useful_utilities_collection.services.audio_backend.AudioUtilities.GetAllDevices')
     def test_last_correction_saved_on_refresh_and_enforce(self, mock_get_all_devices):
         """Last correction should be persisted when refresh_and_enforce_selected corrects a device."""
         mock_dev1 = MagicMock()

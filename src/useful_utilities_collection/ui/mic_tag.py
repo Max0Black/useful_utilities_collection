@@ -36,12 +36,11 @@ class MicTag(QFrame):
     """
 
     def __init__(self, device, is_active: bool, is_selected: bool,
-                 on_select, on_toggle, on_toggle_all, parent=None):
+                 on_select, on_toggle, parent=None):
         super().__init__(parent)
         self._device = device
         self._on_select = on_select
         self._on_toggle = on_toggle
-        self._on_toggle_all = on_toggle_all
         self._is_selected = is_selected
 
         if is_active and is_selected:
@@ -66,6 +65,8 @@ class MicTag(QFrame):
         icon_label.setObjectName("MicTagIcon")
 
         name_label = QLabel(device.display_name)
+        name_label.setWordWrap(True)
+        name_label.setTextFormat(Qt.PlainText)
         name_label.setObjectName("MicTagText")
 
         if is_active:
@@ -74,7 +75,7 @@ class MicTag(QFrame):
             layout.addWidget(dot)
 
         layout.addWidget(icon_label)
-        layout.addWidget(name_label)
+        layout.addWidget(name_label, 1)
 
     def _activate_tag(self) -> None:
         if self._is_selected:

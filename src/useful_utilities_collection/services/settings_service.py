@@ -3,15 +3,22 @@ from PySide6.QtCore import QSettings
 from .autostart_service import AutostartService
 
 
+def setting_bool(value) -> bool:
+    """QSettings can return a string for values stored by older versions."""
+    if isinstance(value, str):
+        return value.lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
 class SettingsService:
     def __init__(self):
         self._settings = QSettings("UsefulUtilitiesCollection", "UsefulUtilitiesCollection")
         self._language = self._settings.value("general/language", "en")
-        self._close_to_tray = self._to_bool(self._settings.value("general/close_to_tray", True))
+        self._close_to_tray = setting_bool(self._settings.value("general/close_to_tray", True))
         self._guard_interval = int(self._settings.value("microphone_guard/interval", 1500))
         self._mouse_lock_hotkey = str(self._settings.value("input_lock/mouse_lock_hotkey", "Shift+Alt+M"))
-        self._notify_on_correction = self._to_bool(self._settings.value("notifications/notify_on_correction", True))
-        self._notify_on_minimize = self._to_bool(self._settings.value("notifications/notify_on_minimize", True))
+        self._notify_on_correction = setting_bool(self._settings.value("notifications/notify_on_correction", True))
+        self._notify_on_minimize = setting_bool(self._settings.value("notifications/notify_on_minimize", True))
         self._autostart = AutostartService()
 
     def get_language(self) -> str:
@@ -71,7 +78,7 @@ class SettingsService:
     # New setting: start minimized flag
     def is_start_minimized(self) -> bool:
         """Return whether the app should start minimized (default False)."""
-        return self._to_bool(self._settings.value("general/start_minimized", False))
+        return setting_bool(self._settings.value("general/start_minimized", False))
 
     def set_start_minimized(self, enabled: bool) -> None:
         """Persist the start minimized setting."""
@@ -87,12 +94,3 @@ class SettingsService:
         if enabled:
             return self._autostart.enable()
         return self._autostart.disable()
-
-
-    @staticmethod
-    def _to_bool(value) -> bool:
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, str):
-            return value.lower() in {"1", "true", "yes", "on"}
-        return bool(value)

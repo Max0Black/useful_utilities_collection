@@ -1,22 +1,25 @@
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
     QDoubleSpinBox,
-    QFrame,
     QHBoxLayout,
     QLabel,
-    QVBoxLayout,
     QWidget,
 )
 
 from useful_utilities_collection.core.translation import get_available_languages, set_language, t
-from useful_utilities_collection.ui.components import BasePage
+from useful_utilities_collection.ui.components import BasePage, ComboBox, Panel, Switch, label
 from useful_utilities_collection.services.mute_shortcut import windows_keys
 from useful_utilities_collection.ui.hotkey_edit import LiveHotkeyEdit
 
 
 class SettingsPage(BasePage):
+    INTERVALS = {
+        5000: "settings.interval_sec_1",
+        10000: "settings.interval_sec_1_5",
+        20000: "settings.interval_sec_2",
+        30000: "settings.interval_sec_3",
+        "custom": "settings.interval_custom",
+    }
     _LANG_DISPLAY_NAMES = {
         "en": "English",
         "de": "Deutsch",
@@ -34,40 +37,27 @@ class SettingsPage(BasePage):
     }
 
     def __init__(self, context):
-        super().__init__(context)
+        super().__init__(context, "settings")
         self.service = context.settings_service
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(16)
-
-        self.title_label = QLabel()
-        self.title_label.setObjectName("PageTitle")
-
-        self.subtitle_label = QLabel()
-        self.subtitle_label.setObjectName("MutedText")
-        self.subtitle_label.setWordWrap(True)
+        layout = self.content
 
         # Panel General
-        self.general_panel = QFrame()
-        self.general_panel.setObjectName("Panel")
-        general_layout = QVBoxLayout(self.general_panel)
-        general_layout.setContentsMargins(18, 18, 18, 18)
-        general_layout.setSpacing(14)
+        self.general_panel = Panel()
+        general_layout = self.general_panel.body
 
-        self.general_title = QLabel()
-        self.general_title.setObjectName("SectionTitle")
+        self.general_title = label("SectionTitle")
 
         lang_row = QHBoxLayout()
         self.lang_label = QLabel()
-        self.lang_combo = QComboBox()
+        self.lang_combo = ComboBox()
         self._populate_language_combo()
         lang_row.addWidget(self.lang_label)
         lang_row.addStretch()
         lang_row.addWidget(self.lang_combo)
 
-        self.tray_checkbox = QCheckBox()
-        self.startup_checkbox = QCheckBox()
+        self.tray_checkbox = Switch()
+        self.startup_checkbox = Switch()
 
         general_layout.addWidget(self.general_title)
         general_layout.addLayout(lang_row)
@@ -75,23 +65,16 @@ class SettingsPage(BasePage):
         general_layout.addWidget(self.startup_checkbox)
 
         # Panel Microphone
-        self.mic_panel = QFrame()
-        self.mic_panel.setObjectName("Panel")
-        mic_layout = QVBoxLayout(self.mic_panel)
-        mic_layout.setContentsMargins(18, 18, 18, 18)
-        mic_layout.setSpacing(14)
+        self.mic_panel = Panel()
+        mic_layout = self.mic_panel.body
 
-        self.mic_title = QLabel()
-        self.mic_title.setObjectName("SectionTitle")
+        self.mic_title = label("SectionTitle")
 
         interval_row = QHBoxLayout()
         self.interval_label = QLabel()
-        self.interval_combo = QComboBox()
-        self.interval_combo.addItem(t("settings.interval_sec_1"), 5000)
-        self.interval_combo.addItem(t("settings.interval_sec_1_5"), 10000)
-        self.interval_combo.addItem(t("settings.interval_sec_2"), 20000)
-        self.interval_combo.addItem(t("settings.interval_sec_3"), 30000)
-        self.interval_combo.addItem(t("settings.interval_custom"), "custom")
+        self.interval_combo = ComboBox()
+        for interval in self.INTERVALS:
+            self.interval_combo.addItem("", interval)
         interval_row.addWidget(self.interval_label)
         interval_row.addStretch()
         interval_row.addWidget(self.interval_combo)
@@ -113,31 +96,23 @@ class SettingsPage(BasePage):
         mic_layout.addWidget(self.custom_interval_container)
 
         # Panel Notifications
-        self.notifications_panel = QFrame()
-        self.notifications_panel.setObjectName("Panel")
-        notifications_layout = QVBoxLayout(self.notifications_panel)
-        notifications_layout.setContentsMargins(18, 18, 18, 18)
-        notifications_layout.setSpacing(14)
+        self.notifications_panel = Panel()
+        notifications_layout = self.notifications_panel.body
 
-        self.notifications_title = QLabel()
-        self.notifications_title.setObjectName("SectionTitle")
+        self.notifications_title = label("SectionTitle")
 
-        self.notify_correction_checkbox = QCheckBox()
-        self.notify_minimize_checkbox = QCheckBox()
+        self.notify_correction_checkbox = Switch()
+        self.notify_minimize_checkbox = Switch()
 
         notifications_layout.addWidget(self.notifications_title)
         notifications_layout.addWidget(self.notify_correction_checkbox)
         notifications_layout.addWidget(self.notify_minimize_checkbox)
 
         # Panel Shortcut
-        self.shortcut_panel = QFrame()
-        self.shortcut_panel.setObjectName("Panel")
-        shortcut_layout = QVBoxLayout(self.shortcut_panel)
-        shortcut_layout.setContentsMargins(18, 18, 18, 18)
-        shortcut_layout.setSpacing(14)
+        self.shortcut_panel = Panel()
+        shortcut_layout = self.shortcut_panel.body
 
-        self.shortcut_title = QLabel()
-        self.shortcut_title.setObjectName("SectionTitle")
+        self.shortcut_title = label("SectionTitle")
 
         shortcut_row = QHBoxLayout()
         self.shortcut_label = QLabel()
@@ -146,9 +121,7 @@ class SettingsPage(BasePage):
         shortcut_row.addStretch()
         shortcut_row.addWidget(self.shortcut_edit)
 
-        self.shortcut_hint = QLabel()
-        self.shortcut_hint.setObjectName("MutedText")
-        self.shortcut_hint.setWordWrap(True)
+        self.shortcut_hint = label("MutedText", wrap=True)
 
         shortcut_layout.addWidget(self.shortcut_title)
         shortcut_layout.addLayout(shortcut_row)
@@ -161,13 +134,9 @@ class SettingsPage(BasePage):
         mute_row.addStretch()
         mute_row.addWidget(self.mute_edit)
         shortcut_layout.addLayout(mute_row)
-        self.mute_hint = QLabel()
-        self.mute_hint.setObjectName("MutedText")
-        self.mute_hint.setWordWrap(True)
+        self.mute_hint = label("MutedText", wrap=True)
         shortcut_layout.addWidget(self.mute_hint)
 
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.subtitle_label)
         layout.addWidget(self.general_panel)
         layout.addWidget(self.mic_panel)
         layout.addWidget(self.notifications_panel)
@@ -189,59 +158,51 @@ class SettingsPage(BasePage):
 
     def _populate_language_combo(self) -> None:
         """Populate language dropdown from all available JSON language files."""
-        self.lang_combo.blockSignals(True)
-        self.lang_combo.clear()
-        available = get_available_languages()
-        priority = ["en", "de"]
-        sorted_langs = [l for l in priority if l in available] + [
-            l for l in sorted(available) if l not in priority
-        ]
-        for code in sorted_langs:
-            display = self._LANG_DISPLAY_NAMES.get(code, code.upper())
-            self.lang_combo.addItem(display, code)
-        self.lang_combo.blockSignals(False)
+        with QSignalBlocker(self.lang_combo):
+            self.lang_combo.clear()
+            available = get_available_languages()
+            priority = ["en", "de"]
+            sorted_langs = [l for l in priority if l in available] + [
+                l for l in sorted(available) if l not in priority
+            ]
+            for code in sorted_langs:
+                display = self._LANG_DISPLAY_NAMES.get(code, code.upper())
+                self.lang_combo.addItem(display, code)
 
     def load_settings(self) -> None:
-        self.lang_combo.blockSignals(True)
-        idx = self.lang_combo.findData(self.service.get_language())
-        if idx >= 0:
-            self.lang_combo.setCurrentIndex(idx)
-        self.lang_combo.blockSignals(False)
+        with QSignalBlocker(self.lang_combo):
+            idx = self.lang_combo.findData(self.service.get_language())
+            if idx >= 0:
+                self.lang_combo.setCurrentIndex(idx)
 
-        self.tray_checkbox.blockSignals(True)
-        self.tray_checkbox.setChecked(self.service.get_close_to_tray())
-        self.tray_checkbox.blockSignals(False)
+        with QSignalBlocker(self.tray_checkbox):
+            self.tray_checkbox.setChecked(self.service.get_close_to_tray())
 
-        self.startup_checkbox.blockSignals(True)
-        self.startup_checkbox.setChecked(self.service.is_startup_enabled())
-        self.startup_checkbox.blockSignals(False)
+        with QSignalBlocker(self.startup_checkbox):
+            self.startup_checkbox.setChecked(self.service.is_startup_enabled())
 
         interval = self.service.get_guard_interval()
-        self.interval_combo.blockSignals(True)
-        idx = self.interval_combo.findData(interval)
-        if idx >= 0:
-            self.interval_combo.setCurrentIndex(idx)
-            self.custom_interval_container.hide()
-        else:
-            custom_idx = self.interval_combo.findData("custom")
-            if custom_idx >= 0:
-                self.interval_combo.setCurrentIndex(custom_idx)
-            self.custom_interval_container.show()
-            self.custom_interval_spin.blockSignals(True)
-            self.custom_interval_spin.setValue(interval / 1000.0)
-            self.custom_interval_spin.blockSignals(False)
-        self.interval_combo.blockSignals(False)
+        with QSignalBlocker(self.interval_combo):
+            idx = self.interval_combo.findData(interval)
+            if idx >= 0:
+                self.interval_combo.setCurrentIndex(idx)
+                self.custom_interval_container.hide()
+            else:
+                custom_idx = self.interval_combo.findData("custom")
+                if custom_idx >= 0:
+                    self.interval_combo.setCurrentIndex(custom_idx)
+                self.custom_interval_container.show()
+                with QSignalBlocker(self.custom_interval_spin):
+                    self.custom_interval_spin.setValue(interval / 1000.0)
 
         self.shortcut_edit.set_sequence(self.service.get_mouse_lock_hotkey())
         self.mute_edit.set_sequence(self.service.get_mute_hotkey())
 
-        self.notify_correction_checkbox.blockSignals(True)
-        self.notify_correction_checkbox.setChecked(self.service.get_notify_on_correction())
-        self.notify_correction_checkbox.blockSignals(False)
+        with QSignalBlocker(self.notify_correction_checkbox):
+            self.notify_correction_checkbox.setChecked(self.service.get_notify_on_correction())
 
-        self.notify_minimize_checkbox.blockSignals(True)
-        self.notify_minimize_checkbox.setChecked(self.service.get_notify_on_minimize())
-        self.notify_minimize_checkbox.blockSignals(False)
+        with QSignalBlocker(self.notify_minimize_checkbox):
+            self.notify_minimize_checkbox.setChecked(self.service.get_notify_on_minimize())
 
     def on_language_changed(self, index: int) -> None:
         lang = self.lang_combo.currentData()
@@ -269,14 +230,10 @@ class SettingsPage(BasePage):
 
     def on_interval_changed(self, index: int) -> None:
         val = self.interval_combo.currentData()
+        self.custom_interval_container.setVisible(val == "custom")
         if val == "custom":
-            self.custom_interval_container.show()
-            ms = int(self.custom_interval_spin.value() * 1000)
-            self.service.set_guard_interval(ms)
-            self.context.notify_state_changed()
-            self.show_toast(t("settings.toast_saved"))
+            self.on_custom_interval_changed(self.custom_interval_spin.value())
         elif val:
-            self.custom_interval_container.hide()
             self.service.set_guard_interval(val)
             self.context.notify_state_changed()
             self.show_toast(t("settings.toast_saved"))
@@ -293,7 +250,7 @@ class SettingsPage(BasePage):
             self.show_toast(t("mute.invalid"))
             return
         self.service.set_mute_hotkey(sequence)
-        self.context.state_changed.emit()
+        self.context.notify_state_changed()
         self.show_toast(t("settings.toast_shortcut_saved", shortcut=sequence))
 
     def on_shortcut_changed(self, sequence: str) -> None:
@@ -303,6 +260,7 @@ class SettingsPage(BasePage):
             return
         if sequence:
             self.service.set_mouse_lock_hotkey(sequence)
+            self.context.input_lock_service.update_hotkey()
             self.context.notify_state_changed()
             self.show_toast(t("settings.toast_shortcut_saved", shortcut=sequence))
 
@@ -319,8 +277,6 @@ class SettingsPage(BasePage):
         self.show_toast(t("settings.toast_saved"))
 
     def refresh(self) -> None:
-        self.title_label.setText(t("settings.page_title"))
-        self.subtitle_label.setText(t("settings.page_subtitle"))
 
         self.general_title.setText(t("settings.section_general"))
         self.lang_label.setText(t("settings.language_label"))
@@ -330,11 +286,8 @@ class SettingsPage(BasePage):
         self.mic_title.setText(t("settings.section_microphone"))
         self.interval_label.setText(t("settings.interval_label"))
 
-        self.interval_combo.setItemText(0, t("settings.interval_sec_1"))
-        self.interval_combo.setItemText(1, t("settings.interval_sec_1_5"))
-        self.interval_combo.setItemText(2, t("settings.interval_sec_2"))
-        self.interval_combo.setItemText(3, t("settings.interval_sec_3"))
-        self.interval_combo.setItemText(4, t("settings.interval_custom"))
+        for index, key in enumerate(self.INTERVALS.values()):
+            self.interval_combo.setItemText(index, t(key))
 
         self.custom_interval_label.setText(t("settings.custom_interval_label"))
 
