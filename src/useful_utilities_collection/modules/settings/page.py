@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from useful_utilities_collection.core.translation import get_available_languages, set_language, t
 from useful_utilities_collection.ui.components import BasePage
+from useful_utilities_collection.services.mute_shortcut import windows_keys
 from useful_utilities_collection.ui.hotkey_edit import LiveHotkeyEdit
 
 
@@ -45,6 +46,7 @@ class SettingsPage(BasePage):
 
         self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("MutedText")
+        self.subtitle_label.setWordWrap(True)
 
         # Panel General
         self.general_panel = QFrame()
@@ -152,6 +154,18 @@ class SettingsPage(BasePage):
         shortcut_layout.addLayout(shortcut_row)
         shortcut_layout.addWidget(self.shortcut_hint)
 
+        mute_row = QHBoxLayout()
+        self.mute_label = QLabel()
+        self.mute_edit = LiveHotkeyEdit(self.on_mute_changed)
+        mute_row.addWidget(self.mute_label)
+        mute_row.addStretch()
+        mute_row.addWidget(self.mute_edit)
+        shortcut_layout.addLayout(mute_row)
+        self.mute_hint = QLabel()
+        self.mute_hint.setObjectName("MutedText")
+        self.mute_hint.setWordWrap(True)
+        shortcut_layout.addWidget(self.mute_hint)
+
         layout.addWidget(self.title_label)
         layout.addWidget(self.subtitle_label)
         layout.addWidget(self.general_panel)
@@ -219,6 +233,7 @@ class SettingsPage(BasePage):
         self.interval_combo.blockSignals(False)
 
         self.shortcut_edit.set_sequence(self.service.get_mouse_lock_hotkey())
+        self.mute_edit.set_sequence(self.service.get_mute_hotkey())
 
         self.notify_correction_checkbox.blockSignals(True)
         self.notify_correction_checkbox.setChecked(self.service.get_notify_on_correction())
@@ -272,7 +287,20 @@ class SettingsPage(BasePage):
         self.context.notify_state_changed()
         self.show_toast(t("settings.toast_saved"))
 
+    def on_mute_changed(self, sequence: str) -> None:
+        if not self.context.mute_shortcut.register(sequence):
+            self.mute_edit.set_sequence(self.service.get_mute_hotkey())
+            self.show_toast(t("mute.invalid"))
+            return
+        self.service.set_mute_hotkey(sequence)
+        self.context.state_changed.emit()
+        self.show_toast(t("settings.toast_shortcut_saved", shortcut=sequence))
+
     def on_shortcut_changed(self, sequence: str) -> None:
+        if windows_keys(sequence) == windows_keys(self.service.get_mute_hotkey()):
+            self.shortcut_edit.set_sequence(self.service.get_mouse_lock_hotkey())
+            self.show_toast(t("mute.invalid"))
+            return
         if sequence:
             self.service.set_mouse_lock_hotkey(sequence)
             self.context.notify_state_changed()
@@ -310,6 +338,8 @@ class SettingsPage(BasePage):
 
         self.custom_interval_label.setText(t("settings.custom_interval_label"))
 
+        self.mute_label.setText(t("mute.toggle"))
+        self.mute_hint.setText(t("mute.hint" if self.context.mute_shortcut.binding else "mute.busy"))
         self.shortcut_title.setText(t("settings.section_shortcut"))
         self.shortcut_label.setText(t("settings.shortcut_label"))
         self.shortcut_hint.setText(t("settings.shortcut_hint"))

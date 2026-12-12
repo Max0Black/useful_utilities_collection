@@ -21,6 +21,7 @@ from useful_utilities_collection.modules.about.module import create_module as cr
 from useful_utilities_collection.modules.dashboard.module import create_module as create_dashboard_module
 from useful_utilities_collection.modules.input_lock.module import create_module as create_input_lock_module
 from useful_utilities_collection.modules.microphone_guard.module import create_module as create_microphone_guard_module
+from useful_utilities_collection.modules.mute.module import create_module as create_mute_module
 from useful_utilities_collection.modules.settings.module import create_module as create_settings_module
 from useful_utilities_collection.ui.guard_exit_dialog import GuardExitDialog
 from useful_utilities_collection.ui.tray_manager import TrayManager
@@ -31,6 +32,7 @@ class MainWindow(QMainWindow):
         "dashboard": "📊",
         "input_lock": "🔒",
         "microphone_guard": "🎙",
+        "mute": "🔇",
         "settings": "⚙",
         "about": "ℹ",
     }
@@ -44,6 +46,7 @@ class MainWindow(QMainWindow):
             create_dashboard_module(),
             create_input_lock_module(),
             create_microphone_guard_module(),
+            create_mute_module(),
             create_settings_module(),
             create_about_module(),
         ]

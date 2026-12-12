@@ -35,6 +35,9 @@ class TrayManager(QObject):
         self.menu.addAction(self.show_action)
         self.menu.addSeparator()
 
+        self.mute_action = self.menu.addAction(t("mute.toggle"))
+        self.mute_action.triggered.connect(lambda: self.context.mute_toggle_requested.emit())
+
         # Microphone Guard
         self.mg_action = QAction(t("app.tray_menu_microphone_guard"), self.window)
         self.mg_action.setCheckable(True)
@@ -88,6 +91,7 @@ class TrayManager(QObject):
 
     def retranslate_ui(self) -> None:
         self.tray_icon.setToolTip(t("app.tray_tooltip"))
+        self.mute_action.setText(t("mute.toggle"))
         self.show_action.setText(t("app.tray_menu_show"))
         self.exit_action.setText(t("app.tray_menu_exit"))
         self.mg_action.setText(t("app.tray_menu_microphone_guard"))

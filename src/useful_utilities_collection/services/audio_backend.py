@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import sys
 from typing import Optional
-from ctypes import POINTER, cast
 import sounddevice as sd
 from comtypes import CLSCTX_ALL
 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume, EDataFlow, DEVICE_STATE
@@ -41,19 +40,18 @@ def get_default_input_name() -> str:
         return "Default microphone"
 
 
+def _volume_interface(device):
+    interface = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+    return interface.QueryInterface(IAudioEndpointVolume)
+
+
 def get_default_microphone_endpoint():
     try:
         mod = _get_audio_module()
         device = getattr(mod, "AudioUtilities", AudioUtilities).GetMicrophone()
         if device is None:
             return None
-        interface = device.Activate(
-            IAudioEndpointVolume._iid_,
-            CLSCTX_ALL,
-            None,
-        )
-        cast_fn = getattr(mod, "cast", cast)
-        return cast_fn(interface, POINTER(IAudioEndpointVolume))
+        return _volume_interface(device)
     except Exception:
         return None
 
@@ -91,6 +89,15 @@ def get_all_capture_devices():
         )
     except Exception:
         return []
+
+
+def get_mute_endpoint(device_id: str):
+    if not device_id:
+        return get_default_microphone_endpoint()
+    device = AudioUtilities.GetDeviceEnumerator().GetDevice(device_id)
+    if device.GetState() != DEVICE_STATE.ACTIVE.value:
+        return None
+    return _volume_interface(device)
 
 
 def get_device_volume_level(device_id: str) -> Optional[int]:

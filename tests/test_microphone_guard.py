@@ -37,16 +37,13 @@ class TestMicrophoneGuardService(unittest.TestCase):
         self.mock_volume_endpoint = MagicMock()
         self.mock_volume_endpoint.GetMasterVolumeLevelScalar.return_value = 0.8  # 80%
         
-        # Mock cast and ctypes components
-        self.cast_patcher = patch('useful_utilities_collection.services.microphone_guard_service.cast')
-        self.mock_cast = self.cast_patcher.start()
-        self.mock_cast.return_value = self.mock_volume_endpoint
+        mic = self.mock_audio_utilities.GetMicrophone.return_value
+        mic.Activate.return_value.QueryInterface.return_value = self.mock_volume_endpoint
 
     def tearDown(self):
         self.qsettings_patcher.stop()
         self.sd_patcher.stop()
         self.pycaw_patcher.stop()
-        self.cast_patcher.stop()
 
     def test_default_initialization(self):
         service = MicrophoneGuardService()

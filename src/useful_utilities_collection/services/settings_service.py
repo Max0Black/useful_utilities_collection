@@ -38,6 +38,12 @@ class SettingsService:
         self._settings.setValue("microphone_guard/interval", interval_ms)
         self._settings.sync()
 
+    def get_mute_hotkey(self) -> str:
+        return self._settings.value("mute/hotkey", "Ctrl+Alt+M")
+
+    def set_mute_hotkey(self, sequence: str) -> None:
+        self._settings.setValue("mute/hotkey", sequence)
+
     def get_mouse_lock_hotkey(self) -> str:
         return self._mouse_lock_hotkey
 
